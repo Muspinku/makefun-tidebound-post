@@ -19,6 +19,7 @@ import { drawWorld } from "./render.js";
 import { drawHud, drawShop, drawShopFooter, drawParcelBoard, drawPause, drawDaySummary } from "./hud.js";
 import { drawBigMap } from "./minimap.js";
 import { applyShot } from "./shots.js";
+import { tideCacheSites, collectTideCache, resetTideCaches, applyTideCacheCycles } from "./buried-cache.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -48,9 +49,11 @@ const state = {
   wind: weatherKit.wind, weather: weatherKit.weather,
   birds: weatherKit.birds, fish: weatherKit.fish, fishTimer: weatherKit.fishTimer,
   particles: [], toasts: [],
+  caches: tideCacheSites(),
+  cleanHud: false,
   discovered: new Set(saved?.discovered || []),
   bestDelivered: saved?.bestDelivered || 0,
-  marker: null, targetIsland: 1,
+  marker: null, targetIsland: 1, routeFromId: 0,
   objective: "Take parcels at the POST OFFICE (E), deliver to Gullrock",
   tutorialStep: 0, nearbyHint: null,
   overlays: { map: false, parcels: false, shop: false, pause: false },
@@ -60,9 +63,11 @@ const state = {
   modesUsed: new Set(["foot"]), causewayCrossings: 0, wasOnCauseway: false,
 };
 state.toast = (message) => {
+  if (state.shot) return;   // staged frames stay clean of transient toasts
   state.toasts.push({ message, life: 4.2 });
   if (state.toasts.length > 4) state.toasts.shift();
 };
+applyTideCacheCycles(state.caches, saved?.cacheCycles);
 if (saved?.muted) state.audio.toggleMute();
 applyShot(state, shot);
 
@@ -70,21 +75,31 @@ const input = createInput(canvas);
 window.addEventListener("pointerdown", () => state.audio.ensureStarted(), { once: false });
 window.addEventListener("keydown", () => state.audio.ensureStarted());
 
-function burst(x, y, color, count = 16, text = null) {
+function burst(x, y, color, count = 16, text = null, textSize = 30) {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
     const speed = 40 + Math.random() * 130;
     state.particles.push({
       x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 60,
       life: 0.9 + Math.random() * 0.5, size: 3 + Math.random() * 4,
-      color, text: i === 0 ? text : null,
+      color, text: i === 0 ? text : null, textSize,
     });
   }
+}
+
+function checkTideCache() {
+  const cache = collectTideCache(state);
+  if (!cache) return;
+  state.audio.coin();
+  state.toast(`★ Buried cache dug up before the tide returned! +${cache.coins}c`);
+  burst(cache.x, cache.y - 24, "#ffc845", 26, `+${cache.coins}c ★`, 34);
+  saveGame(state);
 }
 
 function refreshObjective() {
   const carried = carriedParcels(state.parcels);
   if (carried.length > 0) {
+    state.routeFromId = carried[0].from;
     state.targetIsland = carried[0].to;
     state.objective = `Deliver ${carried.length} parcel${carried.length > 1 ? "s" : ""} to ${ISLANDS[carried[0].to].name} — beat the tide!`;
     return;
@@ -306,6 +321,7 @@ function nextDay() {
   state.day += 1;
   state.dayTime = 0;
   state.tideTime = 18;
+  resetTideCaches(state.caches);
   state.parcels = generateParcels(seed + ":day" + state.day);
   state.summary = null;
   state.player.mode = "foot";
@@ -331,6 +347,12 @@ function handleKeys() {
     if (state.overlays.map || state.overlays.parcels || state.overlays.shop) {
       state.overlays.map = state.overlays.parcels = state.overlays.shop = false;
     } else state.overlays.pause = !state.overlays.pause;
+  }
+  if (input.wasPressed("h")) {
+    state.cleanHud = !state.cleanHud;
+    state.toast(state.cleanHud
+      ? "Clean HUD — world first, three chips (H for full panels)"
+      : "Full HUD panels back (H for clean)");
   }
   if (input.wasPressed("m")) state.overlays.map = !state.overlays.map;
   if (input.wasPressed("tab")) state.overlays.parcels = !state.overlays.parcels;
@@ -379,6 +401,7 @@ function frame(now) {
     checkAutoDeliver();
     checkIslandArrival();
     checkCausewayCrossing();
+    checkTideCache();
     // fragile shake, once a second
     state.shakeTimer -= dt;
     if (state.shakeTimer <= 0) {
@@ -414,9 +437,9 @@ function frame(now) {
     if (state.saveTimer <= 0) { state.saveTimer = 20; saveGame(state); }
   }
   if (state.shot) {
-    // staged screenshots: world breathes (waves, gulls) but tide/day hold still
+    // staged screenshots: world breathes (waves, gulls, squall front edge)
+    // but tide/day hold still; staging owns the weather, never zeroed here
     updateWeather(state, dt * 0.35);
-    state.weather.squall = 0; state.weather.raining = false;
   }
   updateCamera(state, state.shot ? 0 : dt);
   if (state.shot) {
@@ -424,6 +447,7 @@ function frame(now) {
     applyShotCamera();
   }
   for (const particle of state.particles) {
+    if (particle.frozen) continue;   // staged screenshot juice holds its pose
     particle.x += particle.vx * dt;
     particle.y += particle.vy * dt;
     particle.vy += 190 * dt;
@@ -436,8 +460,8 @@ function frame(now) {
   state.audio.setWaveLevel(0.5 + Math.sin(state.tideTime * 0.026) * 0.5);
 
   drawWorld(ctx, state);
-  drawHud(ctx, state);
   if (state.overlays.map) drawBigMap(ctx, state);
+  else drawHud(ctx, state);
   if (state.overlays.parcels) drawParcelBoard(ctx, state);
   if (state.overlays.shop) { drawShop(ctx, state); drawShopFooter(ctx, state); }
   if (state.overlays.pause) drawPause(ctx, state);

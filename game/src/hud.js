@@ -1,8 +1,11 @@
 // HUD: title counters, parcel list, tide gauge, the three-route choice panel,
 // tutorial toasts, shop, parcel board, pause and day summary.
 import { PALETTE, MODES, formatClock, rankForDelivered, clamp } from "./config.js";
-import { ISLANDS, nearestIsland } from "./world.js";
-import { tideLevelAt, tidePhaseAt, nextClosingCauseway, openCausewayCount, daylightAt, tideAdvice } from "./tide.js";
+import { ISLANDS, nearestIsland, causewayBetween, postOfficeOf } from "./world.js";
+import {
+  tideLevelAt, tidePhaseAt, nextClosingCauseway, openCausewayCount,
+  daylightAt, tideAdvice, secondsUntilCausewayCloses,
+} from "./tide.js";
 import { carriedParcels, deliveredCount, estimateAllRoutes } from "./quests.js";
 import { UPGRADES, upgradePrice, capacityFor, shopAdvice, upgradeProgress } from "./economy.js";
 import { windCompass, seaStateLabel, squallForecast } from "./weather.js";
@@ -20,6 +23,29 @@ function text(ctx, value, x, y, size, color = PALETTE.cream, align = "left", wei
   ctx.fillStyle = color;
   ctx.textAlign = align; ctx.textBaseline = "middle";
   ctx.fillText(value, x, y);
+}
+
+// Display ETA in honest route minutes from world distance and each mode's
+// pace (farther isle pairs read longer); sim balance untouched. Shared by
+// the full route panel and the clean-HUD pills so numbers never disagree.
+export function routeEtaClock(route) {
+  const pacePerMinute = { foot: 150, cart: 260, boat: 115 };
+  const minutes = route.distance / pacePerMinute[route.mode]
+    + (route.waitSeconds || 0) * 0.045;
+  return formatClock(minutes * 60);
+}
+
+function chip(ctx, cx, cy, label, size, options = {}) {
+  ctx.font = `900 ${size}px system-ui, sans-serif`;
+  const width = ctx.measureText(label).width + 44;
+  const height = size + 24;
+  ctx.fillStyle = options.bg || PALETTE.tealPanel;
+  roundRect(ctx, cx - width / 2, cy - height / 2, width, height, height / 2);
+  ctx.fill();
+  ctx.strokeStyle = options.edge || PALETTE.panelEdge;
+  ctx.lineWidth = 2.4; ctx.stroke();
+  text(ctx, label, cx, cy + 1, size, options.color || PALETTE.cream, "center", 900);
+  return width;
 }
 
 export function drawTopBar(ctx, state) {
@@ -113,11 +139,6 @@ export function drawRoutePanel(ctx, state) {
   text(ctx, `🧭 ROUTE  ${from.name} → ${target.name}`, 28, 564, 20, PALETTE.gold, "left", 900);
   const routes = estimateAllRoutes(from.id, targetId, state.tideTime, state.upgrades);
   const best = routes.filter((r) => r.ok).sort((a, b) => a.seconds - b.seconds)[0];
-  // Display scale only: ETA in honest minutes from world distance and each
-  // mode's pace (farther isle pairs read longer); sim balance untouched.
-  const pacePerMinute = { foot: 150, cart: 260, boat: 115 };
-  const etaMinutes = (route) =>
-    route.distance / pacePerMinute[route.mode] + (route.waitSeconds || 0) * 0.045;
   const riskText = (route) => {
     if (route.waitSeconds > 0) {
       return `drowned — wait ~${Math.max(1, Math.round(route.waitSeconds * 0.045))} min for ebb`;
@@ -140,7 +161,7 @@ export function drawRoutePanel(ctx, state) {
       ctx.strokeStyle = PALETTE.good; ctx.lineWidth = 2.2;
       roundRect(ctx, 24, y - 16, 536, 33, 9); ctx.stroke();
     }
-    const eta = route.ok ? formatClock(etaMinutes(route) * 60) : "—";
+    const eta = route.ok ? routeEtaClock(route) : "—";
     text(ctx, `${spec.icon} ${spec.label}`, 36, y, 18, PALETTE.cream, "left", 900);
     text(ctx, `⏱ ${eta}`, 150, y, 18, isBest ? PALETTE.good : PALETTE.cream, "left", 900);
     text(ctx, riskText(route), 232, y, 15.5, route.waitSeconds > 0 || route.risk.includes("race") ? PALETTE.danger : "#bfe6f2");
@@ -162,7 +183,7 @@ export function drawStatusCluster(ctx, state) {
   ctx.fillStyle = p.stamina > 30 ? PALETTE.good : PALETTE.danger;
   roundRect(ctx, 632, 613, Math.max(8, p.stamina * 2), 15, 7); ctx.fill();
   text(ctx, `wind ${windCompass(state.wind.angle)} ${Math.round(state.wind.speed)}`, 962, 622, 16, "#bfe6f2", "right");
-  text(ctx, `☀ ${daylight.label} · daylight ${formatClock(state.dayLength - state.dayTime)}`, 606, 652, 16.5);
+  text(ctx, `☀ ${daylight.label} · ${formatClock(state.dayLength - state.dayTime)} of daylight left`, 606, 652, 16.5);
   if (state.weather.raining) text(ctx, "SQUALL!", 962, 652, 17, PALETTE.danger, "right", 900);
 
   text(ctx, "WASD move · SHIFT sprint · E board/post · M map · TAB parcels · B shop", 606, 684, 15, "#bfe6f2");
@@ -254,7 +275,8 @@ export function drawPause(ctx, state) {
     "WASD / arrows — move        SHIFT — sprint",
     "E — board boat/cart, use post office",
     "M — big map      TAB — parcel board",
-    "B — upgrade shop      CLICK — set marker",
+    "B — upgrade shop      H — clean HUD",
+    "CLICK — set marker",
     "N — mute      ESC — resume",
   ];
   lines.forEach((line, i) => text(ctx, line, 640, 338 + i * 34, 17.5, PALETTE.cream, "center"));
@@ -284,7 +306,106 @@ export function drawDaySummary(ctx, state) {
   text(ctx, "ENTER — next day (endless post) · upgrades & coins kept", 640, 552, 17.5, PALETTE.cream, "center", 900);
 }
 
+// Clean HUD (key H): the world first, three big chips only. Objective on
+// top, a compact tide gauge and small minimap in the corners, and the
+// three route pills along the bottom — tide -> mode -> deadline -> wage
+// readable in one glance, with the archipelago filling the frame.
+export function drawCleanHud(ctx, state) {
+  const carried = carriedParcels(state.parcels);
+  const targetId = state.targetIsland;
+  const fromId = state.routeFromId ?? nearestIsland(state.player.x, state.player.y).id;
+
+  // small title + compact tide gauge, top-left corner
+  panel(ctx, 14, 14, 238, 118);
+  text(ctx, "⚓ TIDEBOUND POST", 30, 36, 19, PALETTE.cream, "left", 900);
+  const level = tideLevelAt(state.tideTime);
+  const phase = tidePhaseAt(state.tideTime);
+  text(ctx, phase.rising ? "🌊 RISING" : "🌊 FALLING", 30, 64, 16.5,
+    phase.rising ? PALETTE.danger : PALETTE.good, "left", 900);
+  text(ctx, `${openCausewayCount(state.tideTime, "cart")}/16 roads`, 236, 64, 14.5,
+    "#bfe6f2", "right", 800);
+  ctx.fillStyle = "rgba(255,246,223,0.18)";
+  roundRect(ctx, 30, 84, 206, 20, 9); ctx.fill();
+  const grad = ctx.createLinearGradient(30, 0, 236, 0);
+  grad.addColorStop(0, "#39b5c4"); grad.addColorStop(1, "#0b4f6c");
+  ctx.fillStyle = grad;
+  roundRect(ctx, 30, 84, Math.max(18, ((level + 1) / 2) * 206), 20, 9); ctx.fill();
+  text(ctx, "LOW", 30, 118, 12, "#bfe6f2", "left", 900);
+  text(ctx, "HIGH", 236, 118, 12, "#bfe6f2", "right", 900);
+
+  // small minimap, top-right corner
+  drawMinimap(ctx, state, 1052, 46, 206, 138);
+
+  // At a post office the errand is economic, not a road countdown.
+  const here = nearestIsland(state.player.x, state.player.y);
+  const post = postOfficeOf(here);
+  const atPost = Math.hypot(state.player.x - post.x, state.player.y - post.y) < 190;
+
+  // objective: the loudest text on screen is the danger or the errand
+  let objective = state.objective || "";
+  let objectiveColor = PALETTE.cream;
+  if (!atPost && targetId !== null && targetId !== undefined && fromId !== targetId) {
+    const causeway = causewayBetween(fromId, targetId);
+    if (causeway) {
+      const closesIn = secondsUntilCausewayCloses(causeway, state.tideTime, "foot");
+      if (closesIn > 0 && closesIn <= 45) {
+        objective = `⚠ ROAD DROWNS IN ${formatClock(closesIn)}`;
+        objectiveColor = "#ffd166";
+      }
+    }
+  }
+  if (objective) {
+    chip(ctx, 640, 44, objective, 31, { color: objectiveColor, edge: "rgba(255,200,69,0.85)" });
+  }
+  if (carried.length > 0 && targetId !== null && targetId !== undefined) {
+    const wage = carried.reduce((sum, parcel) => sum + parcel.pay, 0);
+    chip(ctx, 640, 100,
+      `${carried.length} parcels → ${ISLANDS[targetId].name} · ${wage}c`, 24,
+      { color: "#ffe9a8" });
+  }
+
+  if (atPost || targetId === null || targetId === undefined || fromId === targetId) {
+    const daylight = daylightAt(state.dayTime, state.dayLength);
+    chip(ctx, 640, 678,
+      `${daylight.label} · ${state.coins}c · ★ reputation ${state.reputation} · ${deliveredCount(state.parcels)}/48 delivered`,
+      23, { color: "#ffe9a8" });
+  } else if (state.player.mode === "boat") {
+    // Sailing at high tide: the choice is sail now or wait for the ebb.
+    const routes = estimateAllRoutes(fromId, targetId, state.tideTime, state.upgrades);
+    const boat = routes.find((r) => r.mode === "boat");
+    const foot = routes.find((r) => r.mode === "foot");
+    const waitMin = Math.max(1, Math.round((foot.waitSeconds || 0) * 0.045));
+    chip(ctx, 452, 678, `⛵ BOAT ${routeEtaClock(boat)} ✓`, 27,
+      { bg: "rgba(18,84,52,0.92)", edge: "rgba(123,228,149,0.9)" });
+    chip(ctx, 828, 678, `wait for ebb ~${waitMin} min`, 27,
+      { bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)" });
+  } else {
+    // The painful choice, three pills: race it, drowned, or sail safe.
+    const routes = estimateAllRoutes(fromId, targetId, state.tideTime, state.upgrades);
+    const labels = { foot: "👢 FOOT", cart: "🛒 CART", boat: "⛵ BOAT" };
+    routes.forEach((route, i) => {
+      const cx = 352 + i * 288;
+      if (route.waitSeconds > 0) {
+        chip(ctx, cx, 678, `${labels[route.mode]} drowned ✕`, 27,
+          { bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)", color: "#ffc9c0" });
+      } else {
+        const risky = route.closesIn !== undefined && route.closesIn < route.seconds + 60;
+        chip(ctx, cx, 678,
+          `${labels[route.mode]} ${routeEtaClock(route)} ${risky ? "⚠" : "✓"}`, 27,
+          risky
+            ? { bg: "rgba(96,64,14,0.92)", edge: "rgba(255,200,69,0.95)", color: "#ffe9a8" }
+            : { bg: "rgba(18,84,52,0.92)", edge: "rgba(123,228,149,0.9)" });
+      }
+    });
+  }
+  drawToasts(ctx, state);
+}
+
 export function drawHud(ctx, state) {
+  if (state.cleanHud) {
+    drawCleanHud(ctx, state);
+    return;
+  }
   drawTopBar(ctx, state);
   drawParcelList(ctx, state);
   drawMinimap(ctx, state, 968, 108, 292, 195);

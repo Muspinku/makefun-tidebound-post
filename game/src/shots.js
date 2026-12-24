@@ -1,7 +1,9 @@
 // Screenshot staging: ?shot=cover|sail|village|map arranges REAL game state
-// (position, tide, parcels, camera) and then the normal renderer draws it.
-// Nothing here paints pixels — screenshots are honest renders of play.
+// (position, tide, parcels, weather front, camera, clean HUD) and then the
+// normal renderer draws it. Nothing here paints pixels — honest renders.
 import { ISLANDS, postOfficeOf } from "./world.js";
+import { parcelPay } from "./quests.js";
+import { squallFrontIntensity } from "./weather.js";
 
 function stageCommon(state) {
   state.coins = 342;
@@ -9,20 +11,28 @@ function stageCommon(state) {
   state.upgrades.postBag = 1;
   state.upgrades.bigSail = 1;
   state.upgrades.currentMap = 1;
+  state.upgrades.lantern = 0;
+  state.cleanHud = true;               // H-mode: world first, three chips
   state.discovered = new Set(["lighthouse", "windmill", "bell-tower", "whale-statue"]);
   // One coherent morning across all four shots: village 240s -> cover/map
-    // 300s -> sail 360s, same 342c, same 7 delivered, same 3 carried parcels.
-    // seven parcels already delivered today, three on the courier's back
+  // 300s -> sail 360s, same 342c, same 7 delivered, same 3 carried parcels
+  // all bound for Gullrock (pay recomputed honestly for that destination).
   state.parcels.forEach((parcel, i) => {
     if (i >= 3 && i < 10) parcel.status = "delivered";
     if (i < 3) {
       parcel.status = "carried";
       parcel.takenAt = state.dayTime - 24;
       parcel.from = 0;
-      parcel.to = i === 2 ? 5 : 1;
+      parcel.to = 1;
+      parcel.pay = parcelPay(parcel);
     }
   });
+  state.routeFromId = 0;
+  state.targetIsland = 1;
   state.tutorialStep = 99;
+  state.weather.front = { x: -1600, y: 700, angle: -0.1, speed: 58, radius: 850 };
+  state.weather.squall = 0;
+  state.weather.raining = false;
 }
 
 export function applyShot(state, shot) {
@@ -32,65 +42,117 @@ export function applyShot(state, shot) {
   const p = state.player;
 
   if (shot === "cover") {
-    // On the drowning causeway Posthaven -> Gullrock, boat alongside,
-    // cart left on the shore, lighthouse ahead: the whole hook in one frame.
-    state.tideTime = 66;              // Posthaven road half drowned, foam over stone
+    // The whole hook in one frame, world first: Posthaven bottom-left,
+    // the causeway running diagonally across the frame — golden dry stone
+    // behind the courier, foam drowning it ahead — Gullrock lighthouse
+    // big inside the top-right, boat whole in the water below, cart left
+    // on the dry stretch, a buried cache glinting by the shore.
+    state.tideTime = 62;               // cart road drowned, foot closes in ~6s
     state.dayTime = 300;
+    state.time = 4.7;                  // lighthouse beam sweeping the road
     p.mode = "foot";
-    p.x = 917; p.y = 1346; p.angle = -0.68; p.moving = true; p.walkPhase = 1.2;
-    state.boat.x = 1080; state.boat.y = 1460; state.boat.angle = -0.68;
-    state.cart.x = 838; state.cart.y = 1408; state.cart.angle = -0.68;
-    state.camera.x = 980; state.camera.y = 1270; state.camera.zoom = 0.95;
-    state.targetIsland = 1;
+    p.x = 950; p.y = 1320; p.angle = -0.68; p.moving = true; p.walkPhase = 1.2;
+    state.cart.x = 835; state.cart.y = 1385; state.cart.angle = -0.68;
+    state.boat.x = 1120; state.boat.y = 1360; state.boat.angle = -0.68;
+    state.camera.x = 990; state.camera.y = 1035; state.camera.zoom = 0.68;
     state.objective = "3 parcels to Gullrock — road drowning!";
     state.nearbyHint = null;
     state.wind.angle = -0.6; state.wind.speed = 42;
   }
 
   if (shot === "sail") {
-    // Mid-sea at high tide: every road drowned, sail and current carry the mail.
+    // High tide, every road drowned: the boat big in frame with its wake,
+    // windmill astern, lighthouse ahead, and the squall front's dark edge
+    // rolling in from the west while the Storm Lantern burns on deck.
     state.tideTime = 112;
     state.dayTime = 360;
+    state.time = 4.2;
+    state.upgrades.lantern = 1;        // the lantern upgrade, proven lit
     p.mode = "boat";
-    p.x = 1536; p.y = 902; p.angle = -0.18; p.vx = 120; p.vy = -22;
+    p.x = 990; p.y = 922; p.angle = -0.32; p.vx = 120; p.vy = -40;
     state.boat.x = p.x; state.boat.y = p.y; state.boat.angle = p.angle;
     state.cart.x = 760; state.cart.y = 1492; state.cart.angle = 0.4;
-    state.camera.x = 1660; state.camera.y = 880; state.camera.zoom = 0.88;
-    state.targetIsland = 7;
-    state.objective = "High tide: sail to Bellreach!";
-    state.wind.angle = -0.15; state.wind.speed = 58;
+    state.camera.x = 1040; state.camera.y = 855; state.camera.zoom = 0.64;
+    state.objective = "HIGH TIDE — roads drowned, sail!";
+    state.wind.angle = -0.3; state.wind.speed = 64;
+    state.weather.front = { x: 430, y: 700, angle: -0.08, speed: 58, radius: 850 };
+    state.weather.squall = squallFrontIntensity(state.weather.front, p.x, p.y);
+    state.weather.raining = state.weather.squall > 0.32;
   }
 
   if (shot === "village") {
-    // Posthaven village: post office, stalls, islanders, cart, upgrade shop.
+    // Posthaven economy in the open air: quest board with three priced
+    // parcels, upgrade stall with six big price plates, loaded cart,
+    // islanders, and the courier handing over a parcel for +28c and stars.
     state.tideTime = 30;
     state.dayTime = 240;
+    state.time = 1.4;
     const post = postOfficeOf(ISLANDS[0]);
     p.mode = "foot";
-    p.x = post.x - 30; p.y = post.y + 190; p.angle = -2.2; p.moving = true; p.walkPhase = 2.1;
-    state.cart.x = post.x + 300; state.cart.y = post.y + 150; state.cart.angle = 0.5;
-    state.boat.x = 210; state.boat.y = 1180; state.boat.angle = -0.5;
-    state.camera.x = 640; state.camera.y = 1680; state.camera.zoom = 1.08;
-    state.targetIsland = 1;
-    state.objective = "Posthaven village — quest board, upgrade stall, next parcels";
-    state.parcels[10].status = "waiting"; state.parcels[10].from = 0; state.parcels[10].to = 2; state.parcels[10].availableAt = 0;
-    state.parcels[11].status = "waiting"; state.parcels[11].from = 0; state.parcels[11].to = 10; state.parcels[11].availableAt = 0;
-    const spots = [[-215, -6], [-168, 92], [128, -96], [300, -110], [-96, 178], [96, 186], [-262, 118]];
+    p.x = post.x + 40; p.y = post.y + 110; p.angle = -2.2; p.moving = true; p.walkPhase = 2.1;
+    state.cart.x = post.x + 317; state.cart.y = post.y + 64; state.cart.angle = 0.5;
+    state.boat.x = 1500; state.boat.y = 900; state.boat.angle = -0.5;
+    state.camera.x = 632; state.camera.y = 1548; state.camera.zoom = 1.08;
+    state.objective = "Posthaven — upgrade, reload, beat the tide";
+    // Exactly three priced parcels on the board; no other Posthaven mail
+    // is available yet this morning, so the board and badges agree.
+    const board = [
+      { index: 10, to: 2, urgent: true, fragile: false },
+      { index: 11, to: 10, urgent: false, fragile: true },
+      { index: 12, to: 3, urgent: false, fragile: false },
+    ];
+    for (const parcel of state.parcels) {
+      if (parcel.status === "waiting" && parcel.from === 0) parcel.availableAt = 900;
+    }
+    for (const spec of board) {
+      const parcel = state.parcels[spec.index];
+      parcel.status = "waiting";
+      parcel.from = 0;
+      parcel.to = spec.to;
+      parcel.urgent = spec.urgent;
+      parcel.fragile = spec.fragile;
+      parcel.availableAt = 0;
+      parcel.pay = parcelPay(parcel);
+    }
+    // recipient first: face-to-face with the courier at the POST door;
+    // the rest frame the plaza clear of board, stall plates and juice
+    const spots = [[-28, 92], [125, -15], [-275, 60], [-262, 118], [225, 200], [-285, -40], [-120, -160]];
     state.npcs.slice(0, 7).forEach((npc, i) => {
       npc.x = post.x + spots[i][0]; npc.y = post.y + spots[i][1];
       npc.moving = i % 2 === 0; npc.walkPhase = i * 1.3;
     });
+    // delivery juice frozen at the handover: sparkles burst between the
+    // courier and the recipient, and the wage pop lands on the clear
+    // plaza path south-west of them — clear of the POST plate, the
+    // UPGRADES plate, the quest board and the bottom chip.
+    state.particles = [
+      {
+        x: p.x - 142, y: p.y + 108, vx: 0, vy: 0, life: 1, size: 5,
+        color: "#ffc845", text: "+28c ★★★", textSize: 36, frozen: true,
+      },
+      ...Array.from({ length: 14 }, (_, i) => ({
+        x: post.x + 4 + Math.cos(i * 2.4) * (30 + (i % 4) * 13),
+        y: post.y + 54 + Math.sin(i * 2.4) * 26,
+        vx: 0, vy: 0, life: 1, size: 4 + (i % 3),
+        color: i % 2 ? "#ffc845" : "#7be495", text: null, frozen: true,
+      })),
+      ...Array.from({ length: 5 }, (_, i) => ({
+        x: p.x - 30 - i * 22, y: p.y + 20 + i * 16,
+        vx: 0, vy: 0, life: 1, size: 4,
+        color: "#ffc845", text: null, frozen: true,
+      })),
+    ];
   }
 
   if (shot === "map") {
     state.tideTime = 64;
     state.dayTime = 300;
+    state.time = 1.0;
     p.mode = "foot";
-    p.x = 848; p.y = 1402; p.angle = -0.68;
-    state.boat.x = 938; state.boat.y = 1496; state.boat.angle = -0.68;
-    state.cart.x = 742; state.cart.y = 1492; state.cart.angle = -0.68;
+    p.x = 700; p.y = 1620; p.angle = -0.68;
+    state.boat.x = 900; state.boat.y = 1560; state.boat.angle = -0.68;
+    state.cart.x = 580; state.cart.y = 1640; state.cart.angle = -0.68;
     state.camera.x = 962; state.camera.y = 1296; state.camera.zoom = 0.88;
-    state.targetIsland = 1;
     state.objective = "12 isles · 48 parcels · 9 landmarks — gold roads drown at high tide";
     state.overlays.map = true;
   }

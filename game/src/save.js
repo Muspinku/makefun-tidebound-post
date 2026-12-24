@@ -10,6 +10,7 @@ export function saveGame(state) {
       day: state.day,
       bestDelivered: state.bestDelivered || 0,
       discovered: [...state.discovered],
+      cacheCycles: state.caches ? state.caches.map((c) => c.collectedCycle) : [],
       muted: state.audio.muted,
     }));
   } catch { /* private mode: play on without saving */ }

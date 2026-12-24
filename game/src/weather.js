@@ -1,12 +1,30 @@
-// Wind that turns, squalls that roll in, gulls and jumping fish.
+// Wind that turns, a squall front that marches across the archipelago,
+// gulls and jumping fish. The front is a place, not a timer: you can see
+// its dark edge coming, sail around it, or light the Storm Lantern and
+// punch through while fragile parcels shake in the rain.
 import { clamp, WORLD } from "./config.js";
 import { makeRng } from "./rng.js";
+
+// The squall front: a moving wall of cloud with a soft rainy edge.
+// Intensity at a point falls off with distance from the front's heart.
+export function squallFrontIntensity(front, x, y) {
+  const distance = Math.hypot(x - front.x, y - front.y);
+  return clamp((1 - distance / front.radius) * 1.6, 0, 1);
+}
+
+export function squallFrontDistance(state) {
+  const front = state.weather.front;
+  return Math.hypot(state.player.x - front.x, state.player.y - front.y);
+}
 
 export function createWeather(seedText) {
   const rng = makeRng(seedText + ":weather");
   return {
     wind: { angle: -0.5, speed: 34, targetAngle: -0.5, timer: 20 },
-    weather: { squall: 0, squallTimer: 150, raining: false },
+    weather: {
+      squall: 0, raining: false, warned: false,
+      front: { x: -700, y: 900, angle: -0.18, speed: 58, radius: 850 },
+    },
     birds: Array.from({ length: 26 }, () => ({
       x: rng.range(0, WORLD.width), y: rng.range(0, WORLD.height),
       angle: rng.range(0, 6.28), speed: rng.range(55, 95), flap: rng.range(0, 6),
@@ -27,21 +45,29 @@ export function updateWeather(state, dt) {
   while (turn > Math.PI) turn -= Math.PI * 2;
   while (turn < -Math.PI) turn += Math.PI * 2;
   wind.angle += turn * clamp(dt * 0.25, 0, 1);
+
+  // The front marches east across the isles, then a fresh one gathers
+  // off the west edge. Where you are relative to it IS the weather.
+  const front = weather.front;
+  front.x += Math.cos(front.angle) * front.speed * dt;
+  front.y += Math.sin(front.angle) * front.speed * dt;
+  if (front.x - front.radius > WORLD.width + 200) {
+    front.x = -front.radius - 200;
+    front.y = 500 + Math.random() * 1400;
+    front.angle = -0.3 + Math.random() * 0.45;
+    weather.warned = false;
+  }
+  const target = squallFrontIntensity(front, state.player.x, state.player.y);
+  weather.squall += (target - weather.squall) * clamp(dt * 0.8, 0, 1);
+  if (weather.squall < 0.01 && target === 0) weather.squall = 0;
+  weather.raining = weather.squall > 0.32;
+  if (weather.squall > 0.25 && !weather.warned) {
+    weather.warned = true;
+    state.toast?.("🌧 Squall front overhead — wind rising, lantern lit!");
+  }
+  if (weather.squall < 0.05) weather.warned = false;
   const squallWind = weather.squall * 85;
   wind.speed += ((34 + squallWind) - wind.speed) * clamp(dt * 0.5, 0, 1);
-
-  // Squalls: build up, rain hard for ~35s, then clear. Lantern softens them.
-  weather.squallTimer -= dt;
-  if (weather.squallTimer <= 0 && weather.squall === 0) {
-    weather.squall = 0.01;
-    weather.squallTimer = 40;
-    state.toast?.("🌧 Squall rolling in — wind rising, view shrinking!");
-  }
-  if (weather.squall > 0) {
-    weather.squall = clamp(weather.squall + dt * (weather.squallTimer > 8 ? 0.05 : -0.06), 0, 1);
-    weather.raining = weather.squall > 0.35;
-    if (weather.squall === 0) weather.squallTimer = 170 + Math.random() * 140;
-  } else weather.raining = false;
 
   for (const bird of state.birds) {
     bird.flap += dt * 9;
@@ -73,9 +99,15 @@ export function windCompass(angle) {
   return names[index];
 }
 
+// The Storm Lantern burns a hole in the squall: each level keeps more view.
 export function squallViewRadius(state) {
   const lantern = state.upgrades.lantern || 0;
   return 1 - state.weather.squall * (0.42 - lantern * 0.13);
+}
+
+export function lanternGlowRadius(state) {
+  const lantern = state.upgrades.lantern || 0;
+  return 135 + lantern * 125;
 }
 
 export function seaStateLabel(state) {
@@ -87,8 +119,10 @@ export function seaStateLabel(state) {
 }
 
 export function squallForecast(state) {
-  if (state.weather.squall > 0) return "squall overhead now";
-  const seconds = Math.round(state.weather.squallTimer);
-  if (seconds < 45) return `squall likely in ~${seconds}s — lantern ready?`;
+  if (state.weather.squall > 0.1) return "squall front overhead now";
+  const front = state.weather.front;
+  const edge = squallFrontDistance(state) - front.radius;
+  const seconds = Math.round(edge / front.speed);
+  if (seconds < 45) return `squall front in ~${Math.max(1, seconds)}s — lantern ready?`;
   return `clear skies for ~${Math.round(seconds / 60)} min`;
 }

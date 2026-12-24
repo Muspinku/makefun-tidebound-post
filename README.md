@@ -27,6 +27,7 @@ sounded in code.
 | M | big map of the twelve isles |
 | TAB | parcel board (48 a day) |
 | B | upgrade shop (keys 1–6 buy) |
+| H | clean HUD — world first, three big chips + route pills |
 | Click | set a marker / target isle |
 | Hold-drag | steer with mouse or touch |
 | N | mute · ESC pause |
@@ -49,32 +50,48 @@ sounded in code.
 - **6 upgrades** — big sail, tide boots, iron cart wheels, storm lantern,
   current chart, postmaster bag; each changes speed, capacity, view or
   information, with rising prices.
+- **Buried tide caches** — a treasure chest beside every causeway, exposed
+  only while the wash over its stretch of road is shallow. Read the gauge,
+  take the drowning road on foot, dig before the sea takes it back; the
+  chart glints where a cache is uncovered.
+- **A marching squall front** — not a timer but a place: a dark wall of
+  cloud crosses the archipelago, rain and wind rise as its edge reaches
+  you, and the lit Storm Lantern burns a halo through it (bigger with the
+  upgrade). Sail around it, wait it out, or punch through.
 - **A living archipelago** — 12 villages with post offices, quest boards,
   upgrade stalls, markets, fields, wells, signposts and harbour cranes;
   9 discoverable landmarks (rotating lighthouse beam, windmill, bell
   tower, shell temple, shipwreck, stone gate, giant tree, whale statue,
-  arch bridge); wandering islanders, gulls, jumping fish, squalls that
-  shrink your view, morning-to-golden-evening light, procedural WebAudio
-  (waves, bells, coins, gulls), localStorage save, `?seed=` reshuffles
-  decoration and the parcel board.
+  arch bridge); wandering islanders, gulls, jumping fish, cloud shadows,
+  far pale islets on the horizon, morning-to-golden-evening light,
+  procedural WebAudio (waves, bells, coins, gulls), localStorage save,
+  `?seed=` reshuffles decoration and the parcel board.
 
 ## Screenshots
 
 Real renders of the game, staged via `?shot=cover|sail|village|map`
 (which arranges genuine game state, then the normal renderer draws it):
 
-1. `screenshots/1-cover.jpg` — drowning causeway, courier, boat, cart,
-   route panel, tide gauge, minimap.
-2. `screenshots/2-sail.jpg` — high-tide sailing, currents, lighthouse.
-3. `screenshots/3-village.jpg` — Posthaven village, quest board, shop stall.
-4. `screenshots/4-map.jpg` — the twelve isles, 9 landmarks, two route colours.
+1. `screenshots/1-cover.jpg` — clean HUD, world first: golden dry causeway
+   behind the courier, foam drowning it ahead, cart left behind, boat
+   whole below, Gullrock lighthouse ahead, route pills along the bottom.
+2. `screenshots/2-sail.jpg` — high tide, roads drowned: big boat and wake,
+   current arrows, windmill astern, lighthouse ahead, squall front edge
+   rolling in with the Storm Lantern lit.
+3. `screenshots/3-village.jpg` — Posthaven economy: quest board with three
+   priced parcels, upgrade stall with six big price plates, loaded cart,
+   islanders, a +28c delivery with reputation stars.
+4. `screenshots/4-map.jpg` — the twelve isles filling the frame: landmark
+   icons, docks, gold dry vs cyan drowned causeways, thick red route,
+   current arrows, waiting-parcel badges, legend badges.
 
 ## Structure
 
 `game/src/` — one job per file: `config`, `rng`, `world` (12 isles /
 causeways / landmarks, DOM-free), `tide` (DOM-free), `quests` (48 parcels
 + route estimates, DOM-free), `economy` (DOM-free), `input`, `player`,
-`vehicles`, `npc`, `weather`, `sprites`, `render`, `hud`, `minimap`,
+`vehicles`, `npc`, `weather` (squall front), `buried-cache` (tide caches),
+`sprites`, `render`, `hud` (full panels + clean H mode), `minimap`,
 `audio`, `save`, `shots`, `main`. The DOM-free modules import cleanly in
 Node for simulation.
 

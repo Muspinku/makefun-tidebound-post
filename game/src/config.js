@@ -51,7 +51,7 @@ export const PALETTE = {
 export const CONTROLS = [
   ["WASD / ←↑↓→", "move"], ["SHIFT", "sprint"], ["E", "board / leave / post"],
   ["M", "big map"], ["TAB", "parcels"], ["B", "upgrade shop"],
-  ["CLICK", "set marker"], ["ESC", "pause"], ["N", "mute"],
+  ["H", "clean HUD"], ["CLICK", "set marker"], ["ESC", "pause"], ["N", "mute"],
 ];
 
 export const TUTORIAL_STEPS = [

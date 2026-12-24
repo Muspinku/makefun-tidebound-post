@@ -7,6 +7,66 @@ export function drawShadow(ctx, x, y, rx, ry) {
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 }
 
+// A buried tide cache, half dug out of the wet sand: chest, gold spill and
+// a glint that catches the eye from across the causeway. Only drawn while
+// the tide has uncovered it (see buried-cache.js).
+export function drawTideCache(ctx, cache, time, showLabel = true) {
+  drawShadow(ctx, cache.x, cache.y + 16, 40, 11);
+  ctx.fillStyle = "#e8cf96";
+  ctx.beginPath(); ctx.ellipse(cache.x, cache.y + 12, 42, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#6e4520";
+  roundRect(ctx, cache.x - 27, cache.y - 14, 54, 30, 5); ctx.fill();
+  ctx.fillStyle = "#8a5a2b";
+  ctx.beginPath();
+  ctx.ellipse(cache.x, cache.y - 14, 27, 13, 0, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffc845";
+  roundRect(ctx, cache.x - 27, cache.y - 6, 54, 7, 3); ctx.fill();
+  roundRect(ctx, cache.x - 6, cache.y - 16, 12, 20, 3); ctx.fill();
+  ctx.fillStyle = "#17323f";
+  ctx.beginPath(); ctx.arc(cache.x, cache.y - 4, 4, 0, Math.PI * 2); ctx.fill();
+  // spilled coins + a four-point glint pulsing over the lid
+  ctx.fillStyle = "#ffd166";
+  for (const [dx, dy] of [[-34, 14], [-24, 19], [30, 16], [38, 11], [18, 20]]) {
+    ctx.beginPath(); ctx.ellipse(cache.x + dx, cache.y + dy, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  const glint = 12 + Math.sin(time * 3.4 + cache.id) * 4;
+  ctx.strokeStyle = "rgba(255,233,168,0.95)"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cache.x, cache.y - 44 - glint);
+  ctx.lineTo(cache.x, cache.y - 44 + glint);
+  ctx.moveTo(cache.x - glint, cache.y - 44);
+  ctx.lineTo(cache.x + glint, cache.y - 44);
+  ctx.stroke();
+  if (showLabel) {
+    drawLabelPlate(ctx, cache.x, cache.y - 74, `★ cache ${cache.coins}c`,
+      { size: 17, bg: "rgba(122,74,20,0.92)", edge: "rgba(255,200,69,0.95)" });
+  }
+}
+
+// The lit Storm Lantern the courier carries into a squall: warm glass,
+// iron cap, and a halo whose size grows with the upgrade level.
+export function drawStormLantern(ctx, x, y, time, level = 0) {
+  const flicker = 0.86 + Math.sin(time * 7.3) * 0.1;
+  const halo = (62 + level * 44) * flicker;
+  const grad = ctx.createRadialGradient(x, y, 4, x, y, halo);
+  grad.addColorStop(0, "rgba(255,224,140,0.95)");
+  grad.addColorStop(0.4, "rgba(255,190,80,0.55)");
+  grad.addColorStop(0.72, "rgba(255,170,60,0.22)");
+  grad.addColorStop(1, "rgba(255,180,70,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(x, y, halo, 0, Math.PI * 2); ctx.fill();
+  const s = 1 + level * 0.45;
+  ctx.strokeStyle = "#33526b"; ctx.lineWidth = 4 * s; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(x, y - 20 * s, 10 * s, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#17323f";
+  roundRect(ctx, x - 14 * s, y - 18 * s, 28 * s, 7 * s, 3); ctx.fill();
+  roundRect(ctx, x - 14 * s, y + 13 * s, 28 * s, 7 * s, 3); ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  roundRect(ctx, x - 11 * s, y - 12 * s, 22 * s, 26 * s, 6); ctx.fill();
+  ctx.fillStyle = "#fff3c4";
+  ctx.beginPath(); ctx.ellipse(x, y + s, 6 * s, 9.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+}
+
 export function drawLabelPlate(ctx, x, y, text, options = {}) {
   const size = options.size || 17;
   ctx.font = `800 ${size}px system-ui, sans-serif`;
@@ -32,10 +92,12 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function drawCourier(ctx, p, carriedCount, time) {
-  // 1.38x hero scale: courier + parcel pack must read on a shrunken sheet
+export function drawCourier(ctx, p, carriedCount, time, heroScale = 2.35) {
+  // 2.35x hero scale on foot: the courier and the parcel pack ARE the
+  // cover — a shrunken contact sheet must read person + cargo in one
+  // glance. Aboard boat or cart the vehicle carries the silhouette.
   ctx.save();
-  ctx.translate(p.x, p.y + 20); ctx.scale(1.38, 1.38); ctx.translate(-p.x, -(p.y + 20));
+  ctx.translate(p.x, p.y + 20); ctx.scale(heroScale, heroScale); ctx.translate(-p.x, -(p.y + 20));
   const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.2 : Math.sin(time * 2) * 0.8;
   drawShadow(ctx, p.x, p.y + 20, 19, 7);
   const swing = p.moving ? Math.sin(p.walkPhase) * 9 : 0;
@@ -83,7 +145,7 @@ export function drawCourier(ctx, p, carriedCount, time) {
 
 export function drawNpc(ctx, npc) {
   ctx.save();
-  ctx.translate(npc.x, npc.y + 15); ctx.scale(1.45, 1.45); ctx.translate(-npc.x, -(npc.y + 15));
+  ctx.translate(npc.x, npc.y + 15); ctx.scale(1.9, 1.9); ctx.translate(-npc.x, -(npc.y + 15));
   const bob = npc.moving ? Math.abs(Math.sin(npc.walkPhase)) * 2.4 : 0;
   drawShadow(ctx, npc.x, npc.y + 15, 13, 5);
   ctx.strokeStyle = "#3b4a56"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
@@ -105,7 +167,7 @@ export function drawBoat(ctx, boat, wind, time, sailLevel = 0, occupied = false)
   ctx.save();
   ctx.translate(boat.x, boat.y);
   ctx.rotate(boat.angle);
-  ctx.scale(1.5, 1.5);
+  ctx.scale(1.95, 1.95);
   const bob = Math.sin(time * 1.7 + boat.x * 0.01) * 2.2;
   ctx.translate(0, bob * 0.4);
   // wake: three foam fans trailing astern, readable at thumbnail size
@@ -164,7 +226,7 @@ export function drawCart(ctx, cart, time, occupied = false) {
   ctx.save();
   ctx.translate(cart.x, cart.y);
   ctx.rotate(cart.angle);
-  ctx.scale(1.22, 1.22);
+  ctx.scale(1.5, 1.5);
   drawShadow(ctx, 0, 18, 46, 12);
   // wheels
   for (const side of [-1, 1]) {
@@ -266,16 +328,62 @@ export function drawPostOffice(ctx, x, y, waitingCount, time) {
 }
 
 export function drawTree(ctx, tree) {
-  const tones = ["#2f7d3c", "#3d9147", "#57a85c"];
-  drawShadow(ctx, tree.x, tree.y + 12 * tree.s, 17 * tree.s, 6 * tree.s);
-  ctx.fillStyle = "#6e4520";
-  roundRect(ctx, tree.x - 3.5 * tree.s, tree.y - 6 * tree.s, 7 * tree.s, 18 * tree.s, 3); ctx.fill();
-  ctx.fillStyle = tones[tree.tone % 3];
-  for (const [dx, dy, r] of [[0, -26, 21], [-15, -14, 15], [15, -14, 15], [0, -12, 17]]) {
-    ctx.beginPath(); ctx.arc(tree.x + dx * tree.s, tree.y + dy * tree.s, r * tree.s, 0, Math.PI * 2); ctx.fill();
+  // Three species so no island reads as the same green blob: round oak,
+  // dark pine, and a leaning shore palm with fronds over the sand.
+  const tones = ["#2f7d3c", "#245c33", "#57a85c"];
+  const s = tree.s * 1.25;
+  drawShadow(ctx, tree.x + 8 * s, tree.y + 13 * s, 19 * s, 6.5 * s);
+  ctx.strokeStyle = "#6e4520"; ctx.lineCap = "round";
+  if (tree.tone % 3 === 2) {
+    ctx.lineWidth = 6 * s;
+    ctx.beginPath();
+    ctx.moveTo(tree.x, tree.y + 12 * s);
+    ctx.quadraticCurveTo(tree.x + 10 * s, tree.y - 16 * s, tree.x + 22 * s, tree.y - 34 * s);
+    ctx.stroke();
+    ctx.strokeStyle = tones[2]; ctx.lineWidth = 5 * s;
+    for (let i = 0; i < 6; i++) {
+      const a = -2.7 + i * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(tree.x + 22 * s, tree.y - 34 * s);
+      ctx.quadraticCurveTo(
+        tree.x + (22 + Math.cos(a) * 20) * s, tree.y + (-34 + Math.sin(a) * 16 - 8) * s,
+        tree.x + (22 + Math.cos(a) * 34) * s, tree.y + (-34 + Math.sin(a) * 22 + 8) * s);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#d9a45b";
+    ctx.beginPath(); ctx.arc(tree.x + 19 * s, tree.y - 30 * s, 4.5 * s, 0, Math.PI * 2); ctx.fill();
+    return;
   }
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.beginPath(); ctx.arc(tree.x - 7 * tree.s, tree.y - 32 * tree.s, 9 * tree.s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#6e4520";
+  roundRect(ctx, tree.x - 3.5 * s, tree.y - 6 * s, 7 * s, 18 * s, 3); ctx.fill();
+  if (tree.tone % 3 === 1) {
+    ctx.fillStyle = tones[1];
+    for (let i = 0; i < 3; i++) {
+      const w = (30 - i * 8) * s, top = tree.y + (-58 + i * 20) * s;
+      ctx.beginPath();
+      ctx.moveTo(tree.x - w / 2, top + 30 * s);
+      ctx.lineTo(tree.x, top);
+      ctx.lineTo(tree.x + w / 2, top + 30 * s);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(tree.x, tree.y - 58 * s);
+    ctx.lineTo(tree.x + 7 * s, tree.y - 34 * s);
+    ctx.lineTo(tree.x - 2 * s, tree.y - 34 * s);
+    ctx.closePath(); ctx.fill();
+    return;
+  }
+  ctx.fillStyle = tones[0];
+  for (const [dx, dy, r] of [[0, -30, 24], [-17, -16, 17], [17, -16, 17], [0, -14, 19]]) {
+    ctx.beginPath(); ctx.arc(tree.x + dx * s, tree.y + dy * s, r * s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#57a85c";
+  ctx.beginPath(); ctx.arc(tree.x - 8 * s, tree.y - 36 * s, 13 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  for (const [dx, dy] of [[-14, -24], [10, -30], [2, -14]]) {
+    ctx.beginPath(); ctx.arc(tree.x + dx * s, tree.y + dy * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 export function drawStall(ctx, stall) {
@@ -299,7 +407,10 @@ export function drawStall(ctx, stall) {
 }
 
 export function drawLandmark(ctx, landmark, x, y, time, discovered) {
-  drawShadow(ctx, x, y + 34, 52, 13);
+  // Long south-east shadow: tall landmarks must read as tall from above.
+  ctx.fillStyle = "rgba(10,40,50,0.30)";
+  ctx.beginPath(); ctx.ellipse(x + 42, y + 42, 86, 19, 0.32, 0, Math.PI * 2); ctx.fill();
+  drawShadow(ctx, x, y + 34, 58, 14);
   const glow = discovered ? 0.25 + Math.sin(time * 2.4) * 0.08 : 0;
   if (glow > 0) {
     ctx.fillStyle = `rgba(255,200,69,${glow})`;
@@ -307,28 +418,29 @@ export function drawLandmark(ctx, landmark, x, y, time, discovered) {
   }
   switch (landmark.id) {
     case "lighthouse": {
+      // Wide and bold rather than needle-thin: stripes must survive shrinking.
       for (let i = 0; i < 5; i++) {
         ctx.fillStyle = i % 2 ? "#fff6df" : "#e4572e";
-        const w = 46 - i * 5;
-        roundRect(ctx, x - w / 2, y - i * 34, w, 36, 3); ctx.fill();
+        const w = 68 - i * 7;
+        roundRect(ctx, x - w / 2, y - i * 32, w, 34, 4); ctx.fill();
       }
       ctx.fillStyle = "#17323f";
-      roundRect(ctx, x - 15, y - 196, 30, 30, 4); ctx.fill();
+      roundRect(ctx, x - 20, y - 188, 40, 32, 4); ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(x - 20, y - 196); ctx.lineTo(x, y - 224); ctx.lineTo(x + 20, y - 196);
+      ctx.moveTo(x - 27, y - 188); ctx.lineTo(x, y - 222); ctx.lineTo(x + 27, y - 188);
       ctx.closePath(); ctx.fill();
       const beam = time * 0.55;
-      const grad = ctx.createLinearGradient(x, y - 182, x + Math.cos(beam) * 330, y - 182 + Math.sin(beam) * 90);
+      const grad = ctx.createLinearGradient(x, y - 172, x + Math.cos(beam) * 340, y - 172 + Math.sin(beam) * 95);
       grad.addColorStop(0, "rgba(255,233,168,0.75)");
       grad.addColorStop(1, "rgba(255,233,168,0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(x, y - 182);
-      ctx.lineTo(x + Math.cos(beam - 0.09) * 330, y - 182 + Math.sin(beam - 0.09) * 90);
-      ctx.lineTo(x + Math.cos(beam + 0.09) * 330, y - 182 + Math.sin(beam + 0.09) * 90);
+      ctx.moveTo(x, y - 172);
+      ctx.lineTo(x + Math.cos(beam - 0.09) * 340, y - 172 + Math.sin(beam - 0.09) * 95);
+      ctx.lineTo(x + Math.cos(beam + 0.09) * 340, y - 172 + Math.sin(beam + 0.09) * 95);
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#ffe9a8";
-      ctx.beginPath(); ctx.arc(x, y - 182, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y - 172, 13, 0, Math.PI * 2); ctx.fill();
       break;
     }
     case "windmill": {
@@ -499,6 +611,9 @@ export function drawLandmark(ctx, landmark, x, y, time, discovered) {
 }
 
 export function drawQuestBoard(ctx, x, y, lines) {
+  // 1.45x: three priced parcels must stay readable in a contact-sheet cell.
+  ctx.save();
+  ctx.translate(x, y + 58); ctx.scale(1.45, 1.45); ctx.translate(-x, -(y + 58));
   drawShadow(ctx, x, y + 58, 62, 11);
   ctx.strokeStyle = "#5d3d1c"; ctx.lineWidth = 7; ctx.lineCap = "round";
   ctx.beginPath();
@@ -515,12 +630,16 @@ export function drawQuestBoard(ctx, x, y, lines) {
   ctx.font = "900 16px system-ui, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText("QUEST BOARD", x, y - 53);
-  ctx.font = "800 14.5px system-ui, sans-serif";
+  ctx.font = "900 16px system-ui, sans-serif";
   ctx.fillStyle = "#17323f";
   lines.slice(0, 3).forEach((line, i) => ctx.fillText(line, x, y - 26 + i * 19));
+  ctx.restore();
 }
 
 export function drawUpgradeStall(ctx, x, y, time, prices = []) {
+  // 1.35x with big price plates: the six-upgrade ladder is the economy shot.
+  ctx.save();
+  ctx.translate(x, y + 46); ctx.scale(1.35, 1.35); ctx.translate(-x, -(y + 46));
   drawShadow(ctx, x, y + 46, 74, 12);
   ctx.fillStyle = "#9a6a35";
   roundRect(ctx, x - 58, y - 6, 116, 50, 6); ctx.fill();
@@ -537,25 +656,27 @@ export function drawUpgradeStall(ctx, x, y, time, prices = []) {
     ctx.fill();
   }
   drawLabelPlate(ctx, x, y - 72, "UPGRADES · B", { size: 17, bg: "rgba(23,63,95,0.92)", edge: "rgba(255,200,69,0.85)" });
-  // wares: spare sail, boots, wheel, lantern, chart, bag
-  const wares = ["#fff6df", "#33526b", "#4a3520", "#ffc845", "#7df0ff", "#d9a45b"];
-  wares.forEach((color, i) => {
-    ctx.fillStyle = color;
-    const wx = x - 46 + i * 19;
+  // wares on the counter, big enough to name: sail, boots, wheel,
+  // lantern, chart, bag — the same six the price plates quote.
+  const wares = ["⛵", "👢", "🛞", "🏮", "🗺️", "🎒"];
+  ctx.font = "25px system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  wares.forEach((icon, i) => {
+    const wx = x - 47 + i * 19;
     const bob = Math.sin(time * 2.2 + i * 1.4) * 1.6;
-    roundRect(ctx, wx - 7, y + 14 + bob, 14, 15, 3); ctx.fill();
-    ctx.strokeStyle = "rgba(23,50,63,0.5)"; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillText(icon, wx, y + 21 + bob);
   });
-  // next-level price plates under the counter: the shop ladder, in-world
+  // next-level price plates over the awning: the shop ladder, in-world
   if (prices.length === 6) {
     const tag = (v) => (v === null ? "MAX" : `${v}c`);
-    drawLabelPlate(ctx, x, y - 138,
+    drawLabelPlate(ctx, x, y - 142,
       `SAIL ${tag(prices[0])} · BOOTS ${tag(prices[1])} · WHEELS ${tag(prices[2])}`,
-      { size: 15.5, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
+      { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
     drawLabelPlate(ctx, x, y - 108,
       `LANTERN ${tag(prices[3])} · CHART ${tag(prices[4])} · BAG ${tag(prices[5])}`,
-      { size: 15.5, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
+      { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
   }
+  ctx.restore();
 }
 
 export function drawWell(ctx, well) {

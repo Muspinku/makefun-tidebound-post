@@ -4,12 +4,12 @@ import { WORLD, clamp, dist } from "./config.js";
 import { makeRng } from "./rng.js";
 
 export const ISLANDS = [
-  { id: 0, name: "Posthaven", x: 620, y: 1580, r: 315, hue: 0, village: 9, tag: "home post office" },
-  { id: 1, name: "Gullrock", x: 1280, y: 1060, r: 265, hue: 1, village: 5, tag: "lighthouse isle" },
+  { id: 0, name: "Posthaven", x: 620, y: 1580, r: 315, hue: 0, village: 9, tag: "home post office", labelDx: -120, labelDy: -227 },
+  { id: 1, name: "Gullrock", x: 1280, y: 1060, r: 265, hue: 1, village: 5, tag: "lighthouse isle", labelDx: -120, labelDy: -191 },
   { id: 2, name: "Brinewick", x: 1900, y: 1480, r: 305, hue: 2, village: 8, tag: "salt pans" },
   { id: 3, name: "Kelpford", x: 2520, y: 1060, r: 285, hue: 3, village: 6, tag: "giant tree" },
   { id: 4, name: "Saltmere", x: 3120, y: 1520, r: 300, hue: 1, village: 7, tag: "east market" },
-  { id: 5, name: "Ternwick", x: 660, y: 740, r: 275, hue: 2, village: 6, tag: "windmill hill" },
+  { id: 5, name: "Ternwick", x: 660, y: 740, r: 275, hue: 2, village: 6, tag: "windmill hill", labelDx: 190, labelDy: 10 },
   { id: 6, name: "Shellhaven", x: 1320, y: 400, r: 250, hue: 0, village: 5, tag: "shell temple" },
   { id: 7, name: "Bellreach", x: 1980, y: 640, r: 295, hue: 3, village: 8, tag: "bell tower" },
   { id: 8, name: "Wreckshore", x: 2640, y: 360, r: 260, hue: 1, village: 4, tag: "the old wreck" },
@@ -193,6 +193,14 @@ export function buildDecor(seedText) {
   const decor = {
     trees: [], houses: [], rocks: [], lamps: [], stalls: [], flowers: [],
     fields: [], wells: [], signs: [], buoys: [],
+    // Pale far islets on the horizon edge of the chart: depth cue only,
+    // too far and too small to land on, so the sea never ends in flat teal.
+    farIslets: [
+      { x: 240, y: 300, r: 150 }, { x: 1620, y: 130, r: 120 },
+      { x: 3380, y: 1180, r: 165 }, { x: 300, y: 2280, r: 140 },
+      { x: 1760, y: 2320, r: 155 }, { x: 3450, y: 2280, r: 130 },
+      { x: 90, y: 1180, r: 105 }, { x: 3520, y: 120, r: 120 },
+    ],
   };
   for (const island of ISLANDS) {
     const rng = makeRng(seedText + ":isle:" + island.id);
@@ -202,7 +210,10 @@ export function buildDecor(seedText) {
       const radius = rng.range(0.28, 0.62) * island.r;
       const x = island.x + Math.cos(angle) * radius;
       const y = island.y + Math.sin(angle) * radius * 0.82;
-      if (dist(x, y, post.x, post.y) < 95) continue;
+      // keep the post-office plaza clear: board west, upgrade stall east
+      if (dist(x, y, post.x, post.y) < 148) continue;
+      if (dist(x, y, post.x - 150, post.y + 30) < 100) continue;
+      if (dist(x, y, post.x + 250, post.y + 20) < 108) continue;
       decor.houses.push({
         x, y, w: rng.range(46, 68), h: rng.range(38, 54),
         roof: rng.pick(["#c65d3d", "#a84e5a", "#d98a3d", "#7a6a9e", "#4e7d8a"]),
@@ -216,6 +227,9 @@ export function buildDecor(seedText) {
       const x = island.x + Math.cos(angle) * radius;
       const y = island.y + Math.sin(angle) * radius * 0.86;
       if (decor.houses.some((h) => dist(x, y, h.x, h.y) < 52)) continue;
+      if (dist(x, y, post.x, post.y) < 128) continue;
+      if (dist(x, y, post.x - 150, post.y + 30) < 92) continue;
+      if (dist(x, y, post.x + 250, post.y + 20) < 100) continue;
       decor.trees.push({ x, y, s: rng.range(0.8, 1.5), tone: rng.int(0, 2), island: island.id });
     }
     for (let i = 0; i < 7; i++) {
@@ -235,8 +249,9 @@ export function buildDecor(seedText) {
       });
     }
     for (let i = 0; i < 3; i++) {
+      // market row south of the plaza, clear of board and upgrade stall
       decor.stalls.push({
-        x: post.x + 90 + i * 62, y: post.y + 74 + (i % 2) * 26,
+        x: post.x - 120 + i * 96, y: post.y + 168 + (i % 2) * 22,
         color: rng.pick(["#ff6b57", "#ffc845", "#39b5c4", "#7cc46a"]), island: island.id,
       });
     }
@@ -263,13 +278,13 @@ export function buildDecor(seedText) {
       });
     }
     decor.wells.push({
-      x: post.x + island.r * 0.34, y: post.y - island.r * 0.2, island: island.id,
+      x: post.x - 196, y: post.y - 96, island: island.id,
     });
     const signTargets = neighboursOf(island.id).slice(0, 2);
     signTargets.forEach((targetId, i) => {
       const target = ISLANDS[targetId];
       decor.signs.push({
-        x: post.x + 60 + i * 46, y: post.y + 118 + i * 8,
+        x: post.x + 96 + i * 52, y: post.y + 150 + i * 10,
         angle: Math.atan2(target.y - island.y, target.x - island.x),
         text: target.name.toUpperCase().slice(0, 9),
         island: island.id,

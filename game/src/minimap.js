@@ -5,6 +5,110 @@ import { ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, landmarkPosition, postOff
 import { causewaySubmergence } from "./tide.js";
 import { currentAt } from "./vehicles.js";
 import { roundRect, drawLabelPlate } from "./sprites.js";
+import { tideCacheAvailable } from "./buried-cache.js";
+import { dockOf } from "./world.js";
+
+// Landmark icons drawn on the map itself, matching the sprite in the world:
+// striped lighthouse, windmill, bell, tree, whale, arch, gate, temple, wreck.
+function drawLandmarkIcon(ctx, id, x, y, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = "rgba(23,50,63,0.85)";
+  if (id === "lighthouse") {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i % 2 ? "#fff6df" : "#e4572e";
+      ctx.fillRect(-s * 0.32 + i * s * 0.05, s * 0.5 - (i + 1) * s * 0.42, s * (0.64 - i * 0.1), s * 0.42);
+    }
+    ctx.fillStyle = "#17323f";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.3, -s * 0.76); ctx.lineTo(0, -s * 1.15); ctx.lineTo(s * 0.3, -s * 0.76);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath(); ctx.arc(0, -s * 0.62, s * 0.16, 0, Math.PI * 2); ctx.fill();
+  } else if (id === "windmill") {
+    ctx.fillStyle = "#e8dcc0";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.36, s * 0.55); ctx.lineTo(-s * 0.18, -s * 0.4);
+    ctx.lineTo(s * 0.18, -s * 0.4); ctx.lineTo(s * 0.36, s * 0.55);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.5);
+      ctx.lineTo(Math.cos(a) * s * 0.72, -s * 0.5 + Math.sin(a) * s * 0.72);
+      ctx.stroke();
+    }
+  } else if (id === "bell-tower") {
+    ctx.fillStyle = "#b8a88e";
+    ctx.fillRect(-s * 0.3, -s * 0.55, s * 0.6, s * 1.1); ctx.strokeRect(-s * 0.3, -s * 0.55, s * 0.6, s * 1.1);
+    ctx.fillStyle = "#4e7d8a";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.45, -s * 0.55); ctx.lineTo(0, -s * 1.05); ctx.lineTo(s * 0.45, -s * 0.55);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffc845";
+    ctx.beginPath(); ctx.arc(0, -s * 0.28, s * 0.22, 0, Math.PI * 2); ctx.fill();
+  } else if (id === "giant-tree") {
+    ctx.strokeStyle = "#5d3d1c"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, s * 0.55); ctx.lineTo(0, -s * 0.25); ctx.stroke();
+    ctx.fillStyle = "#2f7d3c";
+    for (const [dx, dy, r] of [[0, -0.62, 0.52], [-0.45, -0.3, 0.36], [0.45, -0.3, 0.36]]) {
+      ctx.beginPath(); ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (id === "whale-statue") {
+    ctx.fillStyle = "#5b7d94";
+    ctx.beginPath(); ctx.ellipse(-s * 0.1, 0, s * 0.72, s * 0.38, -0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(s * 0.5, -s * 0.2);
+    ctx.quadraticCurveTo(s * 0.95, -s * 0.75, s * 0.85, -s * 0.15);
+    ctx.quadraticCurveTo(s * 0.95, s * 0.2, s * 0.55, s * 0.15);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#17323f";
+    ctx.beginPath(); ctx.arc(-s * 0.55, -s * 0.1, s * 0.08, 0, Math.PI * 2); ctx.fill();
+  } else if (id === "arch-bridge") {
+    ctx.strokeStyle = "#b8a88e"; ctx.lineWidth = s * 0.3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, s * 0.45, s * 0.72, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.fillStyle = "#ffc845";
+    for (let i = 0; i < 3; i++) {
+      const a = Math.PI * (1.25 + i * 0.25);
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * s * 0.82, s * 0.45 + Math.sin(a) * s * 0.82, s * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (id === "stone-gate") {
+    ctx.fillStyle = "#8d9299";
+    ctx.fillRect(-s * 0.62, -s * 0.5, s * 0.34, s * 1.05);
+    ctx.fillRect(s * 0.28, -s * 0.5, s * 0.34, s * 1.05);
+    ctx.fillRect(-s * 0.75, -s * 0.85, s * 1.5, s * 0.38);
+    ctx.strokeRect(-s * 0.75, -s * 0.85, s * 1.5, s * 0.38);
+  } else if (id === "shell-temple") {
+    ctx.fillStyle = "#f7e3ee";
+    ctx.beginPath(); ctx.ellipse(0, s * 0.1, s * 0.68, s * 0.62, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#d98bb0"; ctx.lineWidth = 3;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(0, s * 0.1); ctx.lineTo(i * s * 0.26, -s * 0.42); ctx.stroke();
+    }
+    ctx.fillStyle = "#ffc845";
+    ctx.beginPath(); ctx.arc(0, -s * 0.58, s * 0.16, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // the old wreck: broken hull and a leaning mast
+    ctx.fillStyle = "#6e4520";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.85, s * 0.1);
+    ctx.quadraticCurveTo(0, s * 0.62, s * 0.85, -s * 0.15);
+    ctx.lineTo(s * 0.7, s * 0.25);
+    ctx.quadraticCurveTo(0, s * 0.75, -s * 0.65, s * 0.4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#5d3d1c"; ctx.lineWidth = 4.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-s * 0.1, s * 0.15); ctx.lineTo(-s * 0.35, -s * 0.85); ctx.stroke();
+    ctx.fillStyle = "rgba(255,246,223,0.92)";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.35, -s * 0.85); ctx.lineTo(s * 0.3, -s * 0.35); ctx.lineTo(-s * 0.2, -s * 0.28);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
 
 function project(x, y, box) {
   return {
@@ -35,12 +139,10 @@ function drawMapContents(ctx, state, box, detailed) {
         ctx.beginPath(); ctx.arc(jx, gy, 13, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
       }
     }
-    // current arrows in open water (skipped where an isle sits)
-    ctx.strokeStyle = "rgba(125,240,255,0.9)";
-    ctx.fillStyle = "rgba(125,240,255,0.9)";
-    ctx.lineWidth = 4;
-    for (let gx = box.x + 70; gx < box.x + box.w - 30; gx += 150) {
-      for (let gy = box.y + 62; gy < box.y + box.h - 26; gy += 128) {
+    // fat current arrows in open water (skipped where an isle sits)
+    ctx.lineCap = "round";
+    for (let gx = box.x + 70; gx < box.x + box.w - 30; gx += 168) {
+      for (let gy = box.y + 62; gy < box.y + box.h - 26; gy += 138) {
         const wx = ((gx - box.x) / box.w) * WORLD.width;
         const wy = ((gy - box.y) / box.h) * WORLD.height;
         if (ISLANDS.some((i) => Math.hypot(i.x - wx, i.y - wy) < i.r * 1.25)) continue;
@@ -48,16 +150,19 @@ function drawMapContents(ctx, state, box, detailed) {
         const strength = Math.hypot(current.x, current.y);
         if (strength < 7) continue;
         const angle = Math.atan2(current.y, current.x);
-        const len = 40 + strength * 0.8;
-        ctx.beginPath();
-        ctx.moveTo(gx - Math.cos(angle) * len / 2, gy - Math.sin(angle) * len / 2);
-        ctx.lineTo(gx + Math.cos(angle) * len / 2, gy + Math.sin(angle) * len / 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(gx + Math.cos(angle) * (len / 2 + 13), gy + Math.sin(angle) * (len / 2 + 13));
-        ctx.lineTo(gx + Math.cos(angle + 2.6) * 14, gy + Math.sin(angle + 2.6) * 14);
-        ctx.lineTo(gx + Math.cos(angle - 2.6) * 14, gy + Math.sin(angle - 2.6) * 14);
-        ctx.closePath(); ctx.fill();
+        const len = 56 + strength * 1.1;
+        for (const [style, width] of [["rgba(8,70,100,0.6)", 11], ["rgba(125,240,255,0.95)", 6.5]]) {
+          ctx.strokeStyle = style; ctx.fillStyle = style; ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(gx - Math.cos(angle) * len / 2, gy - Math.sin(angle) * len / 2);
+          ctx.lineTo(gx + Math.cos(angle) * len / 2, gy + Math.sin(angle) * len / 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(gx + Math.cos(angle) * (len / 2 + 19), gy + Math.sin(angle) * (len / 2 + 19));
+          ctx.lineTo(gx + Math.cos(angle + 2.6) * 20, gy + Math.sin(angle + 2.6) * 20);
+          ctx.lineTo(gx + Math.cos(angle - 2.6) * 20, gy + Math.sin(angle - 2.6) * 20);
+          ctx.closePath(); ctx.fill();
+        }
       }
     }
     // compass rose in the empty south-west sea
@@ -81,74 +186,158 @@ function drawMapContents(ctx, state, box, detailed) {
     ctx.fillText("N", 0, -54);
     ctx.restore();
   }
-  // causeways: gold when dry, fading under foam as they drown
+  // causeways: thick gold when dry, thick dashed cyan when drowned —
+  // the two states of every road, readable in the smallest map cell
+  ctx.lineCap = "round";
   for (const causeway of CAUSEWAYS) {
     const a = project(ISLANDS[causeway.a].x, ISLANDS[causeway.a].y, box);
     const b = project(ISLANDS[causeway.b].x, ISLANDS[causeway.b].y, box);
     const submerged = causewaySubmergence(causeway, state.tideTime);
-    ctx.strokeStyle = submerged > 0.75
-      ? "rgba(125,240,255,0.35)"
-      : submerged > 0.4 ? "rgba(255,209,102,0.75)" : PALETTE.routeLand;
-    ctx.lineWidth = detailed ? 5 : 3;
-    ctx.setLineDash(submerged > 0.75 ? [5, 6] : []);
+    if (detailed) {
+      ctx.strokeStyle = "rgba(255,246,223,0.85)";
+      ctx.lineWidth = 12;
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.strokeStyle = submerged > 0.62
+      ? "#35c8e8"
+      : submerged > 0.38 ? "#e8c96a" : "#ffb52e";
+    ctx.lineWidth = detailed ? 7.5 : 3.4;
+    ctx.setLineDash(submerged > 0.62 ? [11, 8] : []);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
   ctx.setLineDash([]);
-  // sea route to target in cyan, land route implied by gold causeways
+  // your route: thick red dashes with arrowheads and a destination flag
   if (state.targetIsland !== null && state.targetIsland !== undefined) {
     const from = project(state.player.x, state.player.y, box);
     const target = ISLANDS[state.targetIsland];
     const to = project(target.x, target.y, box);
-    ctx.strokeStyle = PALETTE.coral;
-    ctx.lineWidth = detailed ? 4.5 : 3;
-    ctx.setLineDash([9, 7]);
-    ctx.lineDashOffset = -state.time * 30;
-    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    for (const [style, width] of [["rgba(255,246,223,0.95)", detailed ? 13 : 6], ["#e8321e", detailed ? 8 : 3.6]]) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.setLineDash(detailed ? [16, 11] : [8, 6]);
+      ctx.lineDashOffset = -state.time * 36;
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+    }
     ctx.setLineDash([]);
+    if (detailed) {
+      ctx.fillStyle = "#e8321e";
+      ctx.strokeStyle = "rgba(255,246,223,0.95)"; ctx.lineWidth = 2.6;
+      const mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2;
+      ctx.beginPath();
+      ctx.moveTo(mx + Math.cos(angle) * 20, my + Math.sin(angle) * 20);
+      ctx.lineTo(mx + Math.cos(angle + 2.55) * 17, my + Math.sin(angle + 2.55) * 17);
+      ctx.lineTo(mx + Math.cos(angle - 2.55) * 17, my + Math.sin(angle - 2.55) * 17);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#5d3d1c"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(to.x + 16, to.y + 8); ctx.lineTo(to.x + 16, to.y - 34); ctx.stroke();
+      ctx.fillStyle = "#e8321e";
+      ctx.beginPath();
+      ctx.moveTo(to.x + 16, to.y - 34);
+      ctx.lineTo(to.x + 48, to.y - 24);
+      ctx.lineTo(to.x + 16, to.y - 13);
+      ctx.closePath(); ctx.fill();
+    }
   }
+  const waitingBadges = [];
   for (const island of ISLANDS) {
+    if (detailed) {
+      // cliff shadow + sand ring + hill, same recipe as the real shore
+      ctx.save();
+      ctx.translate(4, 9);
+      traceIslandOnMap(ctx, island, box);
+      ctx.fillStyle = "rgba(24,74,66,0.85)"; ctx.fill();
+      ctx.restore();
+    }
     traceIslandOnMap(ctx, island, box);
     ctx.fillStyle = "#58a85c"; ctx.fill();
     ctx.strokeStyle = PALETTE.sand;
-    ctx.lineWidth = detailed ? 5 : 3; ctx.stroke();
+    ctx.lineWidth = detailed ? 7 : 3; ctx.stroke();
+    if (detailed) {
+      const centre = project(island.x, island.y, box);
+      ctx.fillStyle = "rgba(255,255,220,0.22)";
+      ctx.beginPath();
+      ctx.ellipse(centre.x - 16, centre.y - 12, 34, 17, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      // dock planks jutting into the sea where the boat ties up
+      const dock = dockOf(island);
+      const dp = project(dock.x, dock.y, box);
+      ctx.save();
+      ctx.translate(dp.x, dp.y); ctx.rotate(dock.angle);
+      ctx.fillStyle = "#9a6a35";
+      ctx.fillRect(-16, -5, 30, 10);
+      ctx.strokeStyle = "#6e4520"; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(-12 + i * 8, -5); ctx.lineTo(-12 + i * 8, 5); ctx.stroke();
+      }
+      ctx.restore();
+    }
     const post = postOfficeOf(island);
     const pp = project(post.x, post.y, box);
     ctx.fillStyle = "#fff6df";
-    ctx.beginPath(); ctx.arc(pp.x, pp.y, detailed ? 5 : 3.4, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#173f5f"; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, detailed ? 7 : 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#173f5f"; ctx.lineWidth = 2; ctx.stroke();
     const waiting = state.parcels.filter((p) => p.status === "waiting" && p.from === island.id && p.availableAt <= state.dayTime).length;
     if (waiting > 0) {
-      ctx.fillStyle = PALETTE.coral;
-      ctx.beginPath(); ctx.arc(pp.x + 15, pp.y + 11, detailed ? 10 : 7.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = `900 ${detailed ? 13 : 10}px system-ui, sans-serif`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(waiting), pp.x + 15, pp.y + 12);
+      // Detailed chart: badge sits south-west of the post dot, clear of the
+      // landmark plate below the icon and the island name plate above;
+      // drawn after every label (below) so it can never be covered.
+      waitingBadges.push({
+        bx: pp.x + (detailed ? -52 : 13),
+        by: pp.y + (detailed ? 22 : 10),
+        waiting,
+      });
     }
     if (detailed) {
       const centre = project(island.x, island.y, box);
-      drawLabelPlate(ctx, centre.x, centre.y - 34, island.name, { size: 20 });
+      drawLabelPlate(ctx, centre.x, centre.y - 54, island.name, { size: 25 });
       if (LANDMARKS.some((l) => l.island === island.id)) continue;
-      ctx.font = "800 13.5px system-ui, sans-serif";
+      ctx.font = "800 15px system-ui, sans-serif";
       ctx.fillStyle = "rgba(255,246,223,0.95)";
-      ctx.strokeStyle = "rgba(10,47,61,0.85)"; ctx.lineWidth = 3.4;
+      ctx.strokeStyle = "rgba(10,47,61,0.85)"; ctx.lineWidth = 3.6;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.strokeText(island.tag, centre.x, centre.y - 8);
-      ctx.fillText(island.tag, centre.x, centre.y - 8);
+      ctx.strokeText(island.tag, centre.x, centre.y - 10);
+      ctx.fillText(island.tag, centre.x, centre.y - 10);
+    }
+  }
+  // exposed buried caches glint on the chart while the tide is out
+  if (detailed) {
+    for (const cache of state.caches || []) {
+      if (!tideCacheAvailable(cache, state.tideTime)) continue;
+      const p = project(cache.x, cache.y, box);
+      ctx.fillStyle = "#ffc845";
+      ctx.strokeStyle = "#7a4a14"; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#7a4a14";
+      ctx.font = "900 13px system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("★", p.x, p.y + 1);
     }
   }
   for (const landmark of LANDMARKS) {
     const pos = landmarkPosition(landmark);
     const p = project(pos.x, pos.y, box);
-    ctx.fillStyle = state.discovered.has(landmark.id) ? PALETTE.gold : "rgba(255,246,223,0.75)";
-    ctx.font = `${detailed ? 21 : 14}px system-ui, sans-serif`;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("★", p.x, p.y);
     if (detailed) {
-      drawLabelPlate(ctx, p.x, p.y + 24,
+      drawLandmarkIcon(ctx, landmark.id, p.x, p.y + 8, 25);
+      drawLabelPlate(ctx, p.x, p.y + 38,
         "★ " + landmark.name.replace(/^(Gullrock|Ternwick|Bellreach|Stonewick|Kelpford|Whalecall|Archfall) /, ""),
-        { size: 13.5, bg: "rgba(122,74,99,0.88)", edge: "rgba(255,200,69,0.75)" });
+        { size: 15.5, bg: "rgba(122,74,99,0.88)", edge: "rgba(255,200,69,0.75)" });
+    } else {
+      ctx.fillStyle = state.discovered.has(landmark.id) ? PALETTE.gold : "rgba(255,246,223,0.75)";
+      ctx.font = "14px system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("★", p.x, p.y);
     }
+  }
+  for (const { bx, by, waiting } of waitingBadges) {
+    ctx.fillStyle = PALETTE.coral;
+    ctx.beginPath(); ctx.arc(bx, by, detailed ? 15 : 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff6df"; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = `900 ${detailed ? 18 : 10}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(waiting), bx, by + 1);
   }
   // boat + cart markers, then the courier arrow on top
   const boat = project(state.boat.x, state.boat.y, box);
@@ -177,7 +366,7 @@ export function drawMinimap(ctx, state, x, y, w, h) {
   roundRect(ctx, x - 7, y - 30, w + 14, h + 40, 14); ctx.fill();
   ctx.strokeStyle = PALETTE.panelEdge; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = PALETTE.cream;
-  ctx.font = "900 16px system-ui, sans-serif";
+  ctx.font = `900 ${w < 240 ? 14.5 : 16}px system-ui, sans-serif`;
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   ctx.fillText("12 ISLES", x, y - 15);
   ctx.textAlign = "right";
@@ -187,33 +376,42 @@ export function drawMinimap(ctx, state, x, y, w, h) {
 }
 
 export function drawBigMap(ctx, state) {
-  ctx.fillStyle = "rgba(6,32,44,0.82)";
+  // The chart fills the frame: archipelago edge to edge, legend as badges.
+  ctx.fillStyle = "rgba(6,32,44,0.92)";
   ctx.fillRect(0, 0, 1280, 720);
-  const box = { x: 90, y: 92, w: 1100, h: 492 };
+  const box = { x: 36, y: 86, w: 1208, h: 502 };
   ctx.fillStyle = PALETTE.tealPanel;
-  roundRect(ctx, box.x - 16, box.y - 58, box.w + 32, box.h + 132, 20); ctx.fill();
+  roundRect(ctx, 16, 14, 1248, 692, 20); ctx.fill();
   ctx.strokeStyle = PALETTE.panelEdge; ctx.lineWidth = 2.4; ctx.stroke();
   ctx.fillStyle = PALETTE.cream;
-  ctx.font = "900 30px system-ui, sans-serif";
+  ctx.font = "900 34px system-ui, sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  ctx.fillText("TIDEBOUND POST — the twelve isles", box.x, box.y - 30);
+  ctx.fillText("⚓ TIDEBOUND POST — the twelve isles", box.x, 50);
   ctx.textAlign = "right";
-  ctx.font = "800 19px system-ui, sans-serif";
+  ctx.font = "900 21px system-ui, sans-serif";
   ctx.fillStyle = PALETTE.gold;
-  ctx.fillText(`day ${state.day} · ${formatClock(state.dayLength - state.dayTime)} of daylight left`, box.x + box.w, box.y - 30);
+  ctx.fillText(`day ${state.day} · ${formatClock(state.dayLength - state.dayTime)} of daylight left`, box.x + box.w, 50);
   drawMapContents(ctx, state, box, true);
-  ctx.font = "800 17.5px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillStyle = PALETTE.routeLand;
-  ctx.fillText("━ causeway: gold dry · dashed cyan drowned", box.x, box.y + box.h + 24);
-  ctx.fillStyle = PALETTE.coral;
-  ctx.fillText("┄ your route to the target post office", box.x + 560, box.y + box.h + 24);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.textAlign = "right";
-  ctx.fillText("M / ESC close", box.x + box.w, box.y + box.h + 24);
-  ctx.textAlign = "left";
-  ctx.fillStyle = PALETTE.gold;
-  ctx.fillText("★ landmark (9)   ● post office   ① parcels waiting", box.x, box.y + box.h + 54);
-  ctx.fillStyle = PALETTE.routeSea;
-  ctx.fillText("➤ sea current — sail with it, not against it", box.x + 560, box.y + box.h + 54);
+  const badge = (x, y, label, color) => {
+    ctx.font = "900 19px system-ui, sans-serif";
+    const width = ctx.measureText(label).width + 36;
+    ctx.fillStyle = "rgba(255,246,223,0.10)";
+    roundRect(ctx, x, y - 19, width, 38, 19); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = "left";
+    ctx.fillText(label, x + 18, y + 1);
+    return width;
+  };
+  let lx = box.x;
+  lx += badge(lx, 618, "━ gold road dry", "#ffb52e") + 14;
+  lx += badge(lx, 618, "┄ cyan road drowned", "#35c8e8") + 14;
+  lx += badge(lx, 618, "┄ your route 🚩", "#ff7a6b") + 14;
+  badge(lx, 618, "➤ current — sail with it", PALETTE.routeSea);
+  lx = box.x;
+  lx += badge(lx, 668, "★ landmark ×9", PALETTE.gold) + 14;
+  lx += badge(lx, 668, "● post office", PALETTE.cream) + 14;
+  lx += badge(lx, 668, "③ parcels waiting", "#ff9a8a") + 14;
+  lx += badge(lx, 668, "★ buried cache (low tide)", "#ffc845") + 14;
+  badge(lx, 668, "M / ESC close", "#bfe6f2");
 }
