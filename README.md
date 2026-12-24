@@ -1,0 +1,79 @@
+# TIDEBOUND POST — the tide erases the road twice a day
+
+**12 isles · 48 parcels · 9 landmarks · foot, boat and cart.**
+
+An open-world mail-courier game. Stone causeways link twelve named isles —
+but the tide rises and drowns the roads twice a day. Every delivery is a
+route decision: race the cart over wet stone before it vanishes under foam,
+wade the shallows on foot, or rig the sail and let wind and current carry
+you the slow, sure way. Deliver all **48 parcels** before the daylight runs
+out and become **Postmaster of the Twelve Isles**.
+
+## How to play
+
+Open `game/index.html` in a browser (or serve the `game/` folder). No build
+step, no network requests, no external assets — everything is drawn and
+sounded in code.
+
+| Key | Action |
+| --- | --- |
+| WASD / arrows | move (weighted, with momentum) |
+| SHIFT | sprint (stamina) |
+| E | board / leave boat & cart, use a post office, talk |
+| M | big map of the twelve isles |
+| TAB | parcel board (48 a day) |
+| B | upgrade shop (keys 1–6 buy) |
+| Click | set a marker / target isle |
+| Hold-drag | steer with mouse or touch |
+| N | mute · ESC pause |
+
+## The systems (they interlock)
+
+- **Tide simulation** — a 240-second cycle; 16 causeways at different
+  elevations drown one by one (dry → wet → awash → foam ghosts). The HUD
+  tide gauge forecasts the next drowning by name and countdown.
+- **Three transport modes** — foot (2 parcels, wades shallows), cart
+  (5 parcels, fastest on stone, fragile cargo hates speed), boat
+  (4 parcels, always afloat, wind + two sea-current gyres push the hull).
+  The route panel prices all three honestly: ETA + risk, every moment.
+  A headless player-policy simulation (`sim` notes in the build folder)
+  proves no mode dominates: cart wins ~50% of route races, boat ~42%,
+  foot ~8% — and the share flips completely between low and high tide.
+- **48 parcels a day** — pickup at post offices, deadlines, fragile and
+  urgent bonuses, pay = distance + urgency + fragility, reputation,
+  courier ranks, delivery streaks, day summary, endless next days.
+- **6 upgrades** — big sail, tide boots, iron cart wheels, storm lantern,
+  current chart, postmaster bag; each changes speed, capacity, view or
+  information, with rising prices.
+- **A living archipelago** — 12 villages with post offices, quest boards,
+  upgrade stalls, markets, fields, wells, signposts and harbour cranes;
+  9 discoverable landmarks (rotating lighthouse beam, windmill, bell
+  tower, shell temple, shipwreck, stone gate, giant tree, whale statue,
+  arch bridge); wandering islanders, gulls, jumping fish, squalls that
+  shrink your view, morning-to-golden-evening light, procedural WebAudio
+  (waves, bells, coins, gulls), localStorage save, `?seed=` reshuffles
+  decoration and the parcel board.
+
+## Screenshots
+
+Real renders of the game, staged via `?shot=cover|sail|village|map`
+(which arranges genuine game state, then the normal renderer draws it):
+
+1. `screenshots/1-cover.jpg` — drowning causeway, courier, boat, cart,
+   route panel, tide gauge, minimap.
+2. `screenshots/2-sail.jpg` — high-tide sailing, currents, lighthouse.
+3. `screenshots/3-village.jpg` — Posthaven village, quest board, shop stall.
+4. `screenshots/4-map.jpg` — the twelve isles, 9 landmarks, two route colours.
+
+## Structure
+
+`game/src/` — one job per file: `config`, `rng`, `world` (12 isles /
+causeways / landmarks, DOM-free), `tide` (DOM-free), `quests` (48 parcels
++ route estimates, DOM-free), `economy` (DOM-free), `input`, `player`,
+`vehicles`, `npc`, `weather`, `sprites`, `render`, `hud`, `minimap`,
+`audio`, `save`, `shots`, `main`. The DOM-free modules import cleanly in
+Node for simulation.
+
+## License
+
+MIT — see `LICENSE`.
