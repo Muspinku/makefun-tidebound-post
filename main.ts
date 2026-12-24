@@ -175,3 +175,13 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
 }
+
+export const tideboundPostProbe = {
+  route: "causeway-first",
+  parcelsPerRound: 48,
+  islesOnChart: 12,
+} as const;
+
+export function tideboundPostSummary(): string {
+  return `${tideboundPostProbe.parcelsPerRound} parcels across ${tideboundPostProbe.islesOnChart} isles`;
+}
