@@ -1,6 +1,13 @@
 // TIDEBOUND POST — game loop and rules glue.
-// The tide erases the road twice a day: 12 isles, 48 parcels, 9 landmarks,
-// foot, boat and cart. Deliver all 48 before the daylight runs out.
+// 16 roads drown twice a day: 48 parcels, 12 isles, 9 landmarks, foot,
+// boat and cart. Deliver all 48 before the daylight runs out.
+// Interlocked systems: tide submergence closes causeways mode by mode;
+// wind + current gyres + squall-front push fight the helm (big sail
+// catches more push); reef teeth drag an unlit hull while the Storm
+// Lantern reveals reefs and drowned caches; the Current Chart marks
+// currents and exposed caches on the map; buried caches pay coins and
+// mark the next cache; six upgrades change speed, capacity, view and
+// information; fragile parcels shake on wet stone, in squalls, on reefs.
 import { DAY_SECONDS, TUTORIAL_STEPS, MODES, dist, clamp } from "./config.js";
 import {
   ISLANDS, LANDMARKS, buildDecor, postOfficeOf, dockOf, landmarkPosition,
@@ -48,8 +55,8 @@ const state = {
   npcs: createNpcs(seed),
   wind: weatherKit.wind, weather: weatherKit.weather,
   birds: weatherKit.birds, fish: weatherKit.fish, fishTimer: weatherKit.fishTimer,
-  particles: [], toasts: [],
-  caches: tideCacheSites(),
+  particles: [], toasts: [], trail: [], trailTimer: 0,
+  caches: tideCacheSites(), revealedCacheId: null, onReef: false,
   cleanHud: false,
   discovered: new Set(saved?.discovered || []),
   bestDelivered: saved?.bestDelivered || 0,
@@ -91,7 +98,7 @@ function checkTideCache() {
   const cache = collectTideCache(state);
   if (!cache) return;
   state.audio.coin();
-  state.toast(`★ Buried cache dug up before the tide returned! +${cache.coins}c`);
+  state.toast(`★ Buried cache dug up! +${cache.coins}c — chart scrap marks the next cache ★`);
   burst(cache.x, cache.y - 24, "#ffc845", 26, `+${cache.coins}c ★`, 34);
   saveGame(state);
 }
@@ -395,6 +402,16 @@ function frame(now) {
     state.dayTime += dt;
     if (state.dayTime >= state.dayLength) endDay();
     updatePlayer(state, input, dt);
+    // Drift trail: the boat's real path through wind/current/squall,
+    // drawn as fading foam so being pushed off-route is visible.
+    state.trailTimer -= dt;
+    if (state.player.mode === "boat" && state.player.moving && state.trailTimer <= 0) {
+      state.trailTimer = 0.45;
+      state.trail.push({ x: state.player.x, y: state.player.y, life: 1 });
+      if (state.trail.length > 26) state.trail.shift();
+    }
+    for (const point of state.trail) point.life -= dt * 0.07;
+    state.trail = state.trail.filter((point) => point.life > 0.05);
     updateWeather(state, dt);
     updateNpcs(state, dt);
     checkDiscoveries();

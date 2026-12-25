@@ -1,5 +1,6 @@
-// Foot, cart and boat: where each may go, how wind and current push the sail,
-// and why fragile parcels fear a fast cart on wet stone.
+// Foot, cart and boat: where each may go, how wind, current and the
+// squall front push the sail, why fragile parcels fear a fast cart on
+// wet stone, and why unrevealed reef teeth rattle the hull.
 import { MODES, clamp, dist } from "./config.js";
 import { terrainAt, causewayAt, distanceToShore } from "./world.js";
 import { causewayPassable, causewaySubmergence } from "./tide.js";
@@ -112,6 +113,7 @@ export function shakeIntensity(state) {
     const wheels = 1 - 0.22 * (state.upgrades.cartWheels || 0);
     return clamp((speed - 190) / 90, 0, 2.2) * wet * wheels;
   }
+  if (p.mode === "boat" && state.onReef) return 1.4;   // teeth grinding the hull
   if (p.mode === "boat" && state.weather.squall > 0.4) return state.weather.squall * 0.8;
   return 0;
 }

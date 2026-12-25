@@ -1,9 +1,13 @@
-// The world renderer: animated sea, organic isles, drowning stone causeways,
-// villages, landmarks, route lines — everything the cover must prove.
+// The world renderer: animated sea, organic isles each with its own
+// terrain signature, causeways visibly drowning under foam over stone,
+// a squall wall with a sharp leading edge that shoves the boat off its
+// route, reef teeth revealed by lantern light, layered pale horizon
+// islets, villages, oversized landmarks, route lines — the cover proof.
 import { PALETTE, clamp, dist } from "./config.js";
 import {
-  ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, postOfficeOf, dockOf,
-  landmarkPosition, grassTone, nearestIsland,
+  ISLANDS, CAUSEWAYS, LANDMARKS, REEFS, ISLAND_TERRAIN, islandOutline,
+  islandRadiusAt, postOfficeOf, dockOf, landmarkPosition, grassTone,
+  nearestIsland, terrainAt,
 } from "./world.js";
 import { tideLevelAt, causewaySubmergence, daylightAt } from "./tide.js";
 import { currentAt } from "./vehicles.js";
@@ -14,8 +18,9 @@ import {
   drawQuestBoard, drawUpgradeStall, drawWell, drawField, drawSignpost,
   drawLamp, drawBuoy, drawHarborCrane, drawTideCache, drawStormLantern,
 } from "./sprites.js";
-import { squallViewRadius, lanternGlowRadius } from "./weather.js";
-import { tideCacheAvailable } from "./buried-cache.js";
+import { squallViewRadius, lanternGlowRadius, squallPush } from "./weather.js";
+import { tideCacheAvailable, tideCacheLanternVisible } from "./buried-cache.js";
+import { reefRevealed } from "./player.js";
 import { UPGRADES, upgradePrice } from "./economy.js";
 
 function traceOutline(ctx, island, scale = 1) {
@@ -36,20 +41,37 @@ function drawSea(ctx, state, view) {
   grad.addColorStop(1, "#0a4a68");
   ctx.fillStyle = grad;
   ctx.fillRect(view.x - 40, view.y - 40, view.w + 80, view.h + 80);
-  // pale far islets first: a horizon of land the chart cannot reach
+  // Pale far islets first, two layers deep: a paler ridge behind each
+  // islet, a nearer hill with pine silhouettes — land the chart cannot
+  // reach, so the world continues past every frame edge.
   for (const islet of state.decor.farIslets) {
     if (islet.x + islet.r < view.x || islet.x - islet.r > view.x + view.w ||
         islet.y + islet.r < view.y || islet.y - islet.r > view.y + view.h) continue;
-    ctx.fillStyle = "rgba(140,190,190,0.55)";
+    ctx.fillStyle = "rgba(165,205,205,0.42)";
+    ctx.beginPath();
+    ctx.ellipse(islet.x + islet.r * 0.34, islet.y - islet.r * 0.14,
+      islet.r * 0.82, islet.r * 0.34, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(120,180,175,0.58)";
     ctx.beginPath();
     ctx.ellipse(islet.x, islet.y, islet.r, islet.r * 0.42, 0, Math.PI, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(90,150,140,0.55)";
+    ctx.fillStyle = "rgba(80,140,130,0.60)";
     ctx.beginPath();
     ctx.ellipse(islet.x - islet.r * 0.25, islet.y - islet.r * 0.16,
       islet.r * 0.55, islet.r * 0.30, 0, Math.PI, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "rgba(232,251,255,0.5)"; ctx.lineWidth = 4;
+    // pine silhouettes on the ridge: distant land, not a teal smudge
+    ctx.fillStyle = "rgba(46,96,88,0.65)";
+    for (let i = 0; i < 5; i++) {
+      const px = islet.x - islet.r * 0.55 + i * islet.r * 0.27;
+      const py = islet.y - islet.r * (0.30 - Math.abs(i - 2) * 0.055);
+      const ph = islet.r * 0.20;
+      ctx.beginPath();
+      ctx.moveTo(px, py - ph); ctx.lineTo(px - ph * 0.34, py); ctx.lineTo(px + ph * 0.34, py);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(232,251,255,0.55)"; ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.ellipse(islet.x, islet.y + 4, islet.r * 1.04, islet.r * 0.16, 0, 0, Math.PI);
     ctx.stroke();
@@ -129,70 +151,83 @@ function drawCauseway(ctx, state, causeway) {
   const submerged = causewaySubmergence(causeway, state.tideTime);
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
   const length = dist(a.x, a.y, b.x, b.y);
-  const stones = Math.floor(length / 46);
+  const stones = Math.floor(length / 44);
+  // A stone is buried only once it is well inside an isle's grass; the
+  // road runs visibly across sand and shallows right up to the village.
+  const buried = (x, y) => [a, b].some((isle) => {
+    const dx = x - isle.x, dy = (y - isle.y) / 0.86;
+    return Math.hypot(dx, dy) < islandRadiusAt(isle, Math.atan2(dy, dx)) * 0.84;
+  });
   for (let i = 0; i <= stones; i++) {
     const t = i / stones;
     // The middle drowns first: submergence bites deepest mid-causeway.
-    const localDepth = submerged * (0.55 + 0.75 * Math.sin(t * Math.PI));
+    const localDepth = submerged * (0.5 + 0.85 * Math.sin(t * Math.PI));
     const x = a.x + (b.x - a.x) * t + Math.sin(i * 2.7) * 5;
     const y = a.y + (b.y - a.y) * t + Math.cos(i * 2.1) * 4;
-    if (localDepth > 1.05) {
-      // fully under: a thick foam ghost still traces the drowned road
-      ctx.fillStyle = "rgba(232,251,255,0.8)";
-      ctx.beginPath();
-      ctx.ellipse(x, y, 40, 17, angle, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 47, 20, angle, 0, Math.PI * 2);
-      ctx.stroke();
-      continue;
-    }
-    const wet = clamp(localDepth, 0, 1);
+    if (buried(x, y)) continue;
+    const wet = clamp(localDepth, 0, 1.25);
     ctx.save();
     ctx.translate(x, y); ctx.rotate(angle);
-    // Two states in one road: dry stone glows golden, drowning stone
-    // darkens under the wash. The contrast IS the hook, no text needed.
-    ctx.fillStyle = "rgba(10,50,66,0.35)";
-    roundRect(ctx, -30, -30, 60, 72, 11); ctx.fill();
-    ctx.fillStyle = wet > 0.62 ? "#4c5a63" : wet > 0.38 ? "#8a7a5c" : "#dcb96e";
-    roundRect(ctx, -30, -36, 60, 72, 11); ctx.fill();
-    if (wet <= 0.38) {
+    // The stone slab is ALWAYS there — dry it glows golden, drowning it
+    // darkens, fully under it is a dark ghost under translucent sea.
+    // Foam breaks OVER the stone; the road never just vanishes.
+    ctx.fillStyle = "rgba(10,50,66,0.40)";
+    roundRect(ctx, -30, -24, 60, 66, 11); ctx.fill();
+    ctx.fillStyle = wet > 0.85 ? "#3d5a63" : wet > 0.55 ? "#5d6a63"
+      : wet > 0.32 ? "#9a8458" : "#dcb96e";
+    roundRect(ctx, -30, -33, 60, 66, 11); ctx.fill();
+    if (wet <= 0.32) {
       ctx.fillStyle = "#f2d492";
-      roundRect(ctx, -30, -36, 60, 26, 11); ctx.fill();
+      roundRect(ctx, -30, -33, 60, 24, 11); ctx.fill();
       ctx.fillStyle = "rgba(160,110,40,0.55)";
       ctx.beginPath(); ctx.arc(-14, 12, 5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(16, 22, 4, 0, Math.PI * 2); ctx.fill();
     }
-    // sea wash climbing the stone as submergence grows
-    if (wet > 0.3) {
-      ctx.fillStyle = `rgba(57,181,196,${0.3 + wet * 0.5})`;
-      roundRect(ctx, -30, 36 - 72 * wet, 60, 72 * wet, 9); ctx.fill();
+    // Sea wash sheet climbing over the slab as submergence grows.
+    if (wet > 0.22) {
+      ctx.fillStyle = `rgba(57,181,196,${0.24 + Math.min(wet, 1) * 0.42})`;
+      roundRect(ctx, -30, -33, 60, 66, 11); ctx.fill();
     }
-    ctx.strokeStyle = "rgba(70,50,25,0.55)"; ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(70,50,25,0.5)"; ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(-10, -36); ctx.lineTo(-10, 36);
-    ctx.moveTo(14, -36); ctx.lineTo(14, 36);
+    ctx.moveTo(-10, -33); ctx.lineTo(-10, 33);
+    ctx.moveTo(14, -33); ctx.lineTo(14, 33);
     ctx.stroke();
-    ctx.restore();
-    if (wet > 0.45) {
-      // foam sheet + ring breaking over the half-drowned stones
-      ctx.fillStyle = `rgba(232,251,255,${0.3 + wet * 0.45})`;
+    // Foam crest breaking along BOTH long edges of the drowning road:
+    // white water over stone, readable shrunk, no caption needed.
+    if (wet > 0.34) {
+      const foamA = 0.55 + Math.min(wet, 1) * 0.45;
+      ctx.strokeStyle = `rgba(255,255,255,${foamA})`;
+      ctx.lineCap = "round";
+      for (const edge of [-31, 31]) {
+        ctx.lineWidth = 9 + Math.min(wet, 1) * 6;
+        ctx.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          const fx = -30 + k * 15;
+          const fy = edge + Math.sin(state.time * 3 + i * 1.7 + k * 1.9) * 4;
+          if (k === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
+        }
+        ctx.stroke();
+      }
+      // foam sheet + bubbles across the slab top
+      ctx.fillStyle = `rgba(255,255,255,${0.3 + Math.min(wet, 1) * 0.45})`;
       ctx.beginPath();
-      ctx.ellipse(x, y + 8, 44, 20, angle, 0, Math.PI * 2);
+      ctx.ellipse(0, 6, 34, 26, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = `rgba(255,255,255,${0.55 + wet * 0.45})`;
-      ctx.lineWidth = 6;
-      const foamR = 44 + Math.sin(state.time * 2.6 + i * 1.7) * 5;
-      ctx.beginPath();
-      ctx.ellipse(x, y, foamR, foamR * 0.46, angle, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      for (let k = 0; k < 4; k++) {
+        const bx = -20 + ((i * 17 + k * 23) % 42);
+        const by = -22 + ((i * 11 + k * 19) % 46);
+        ctx.beginPath(); ctx.arc(bx, by, 3 + (k % 3), 0, Math.PI * 2); ctx.fill();
+      }
     }
+    ctx.restore();
   }
   // warning posts at both ends, lamp reddens as the road drowns
   for (const end of [0.16, 0.84]) {
     const x = a.x + (b.x - a.x) * end;
     const y = a.y + (b.y - a.y) * end - 40;
+    if (buried(x, y + 40)) continue;
     ctx.strokeStyle = "#5d3d1c"; ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(x, y + 30); ctx.lineTo(x, y - 12); ctx.stroke();
     ctx.fillStyle = submerged > 0.7 ? PALETTE.danger : submerged > 0.35 ? PALETTE.gold : PALETTE.good;
@@ -261,6 +296,92 @@ function drawIsland(ctx, state, island) {
     ctx.ellipse(island.x + Math.cos(a) * rr, island.y + Math.sin(a) * rr * 0.84,
       26 + (i % 3) * 12, 12 + (i % 2) * 6, a, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Terrain signature: each isle's famous ground, painted inside the
+  // shore so no two islands are the same green blob — Brinewick's white
+  // salt pans, Kelpford's dark kelp, Wreckshore's grey rock, Shellhaven's
+  // pink shell sand, Ternwick's wheat, Whalecall's teal lagoon...
+  const signature = ISLAND_TERRAIN[island.id].signature;
+  const patch = (dx, dy, rx, ry, style, rot = 0) => {
+    ctx.fillStyle = style;
+    ctx.beginPath();
+    ctx.ellipse(island.x + dx * island.r, island.y + dy * island.r, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (signature === "salt-pans") {
+    for (let i = 0; i < 6; i++) {
+      const px = island.x + (-0.52 + (i % 3) * 0.42) * island.r;
+      const py = island.y + (-0.34 + Math.floor(i / 3) * 0.5) * island.r;
+      ctx.fillStyle = "rgba(255,252,240,0.92)";
+      roundRect(ctx, px - 52, py - 30, 104, 60, 8); ctx.fill();
+      ctx.strokeStyle = "rgba(170,150,110,0.8)"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = "rgba(190,230,240,0.75)";
+      roundRect(ctx, px - 40, py - 20, 80, 40, 6); ctx.fill();
+    }
+  } else if (signature === "kelp") {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + 0.7;
+      patch(Math.cos(a) * 0.55, Math.sin(a) * 0.46, 52, 30, "rgba(24,84,44,0.55)", a);
+    }
+    ctx.strokeStyle = "rgba(20,70,38,0.7)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    for (let i = 0; i < 12; i++) {
+      const a = i * 1.93;
+      const gx = island.x + Math.cos(a) * island.r * 0.62;
+      const gy = island.y + Math.sin(a) * island.r * 0.52;
+      ctx.beginPath(); ctx.moveTo(gx, gy + 16);
+      ctx.quadraticCurveTo(gx + 8, gy - 6, gx - 4, gy - 26); ctx.stroke();
+    }
+  } else if (signature === "wheat") {
+    for (let i = 0; i < 5; i++) {
+      patch(-0.45 + (i % 3) * 0.4, -0.3 + Math.floor(i / 3) * 0.52, 74, 42, "rgba(214,178,84,0.75)", i * 0.4);
+    }
+  } else if (signature === "shell-sand") {
+    patch(0, 0, island.r * 0.72, island.r * 0.52, "rgba(247,213,225,0.55)");
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.399;
+      ctx.beginPath();
+      ctx.arc(island.x + Math.cos(a) * island.r * 0.55,
+        island.y + Math.sin(a) * island.r * 0.44, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (signature === "lagoon") {
+    patch(0.28, 0.3, island.r * 0.42, island.r * 0.26, "rgba(57,181,196,0.75)");
+    patch(0.28, 0.3, island.r * 0.3, island.r * 0.17, "rgba(125,240,255,0.7)");
+  } else if (signature === "rocky" || signature === "wreck-rock" || signature === "grey-rock") {
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.1 + island.id;
+      patch(Math.cos(a) * 0.58, Math.sin(a) * 0.48, 44, 26, "rgba(125,138,150,0.65)", a);
+      patch(Math.cos(a) * 0.58 - 0.04, Math.sin(a) * 0.48 - 0.04, 24, 13, "rgba(190,200,208,0.6)", a);
+    }
+  } else if (signature === "market") {
+    const tentColors = ["#ff6b57", "#ffc845", "#39b5c4", "#7cc46a", "#ff8fab", "#fff6df"];
+    for (let i = 0; i < 6; i++) {
+      const px = island.x + (-0.5 + (i % 3) * 0.42) * island.r;
+      const py = island.y + (0.18 + Math.floor(i / 3) * 0.34) * island.r;
+      ctx.fillStyle = tentColors[i];
+      ctx.beginPath();
+      ctx.moveTo(px - 34, py + 18); ctx.lineTo(px, py - 26); ctx.lineTo(px + 34, py + 18);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (signature === "stone-plaza" || signature === "plaza") {
+    patch(0, 0.05, island.r * 0.46, island.r * 0.3, "rgba(216,201,168,0.65)");
+    ctx.strokeStyle = "rgba(150,130,95,0.55)"; ctx.lineWidth = 3;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.ellipse(island.x, island.y + island.r * 0.05,
+        island.r * (0.46 - Math.abs(i) * 0.07), island.r * (0.3 - Math.abs(i) * 0.045), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (signature === "lanterns") {
+    ctx.fillStyle = "rgba(255,200,69,0.95)";
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.399;
+      ctx.beginPath();
+      ctx.arc(island.x + Math.cos(a) * island.r * 0.6,
+        island.y + Math.sin(a) * island.r * 0.5, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
   traceOutline(ctx, island, 0.60);
@@ -375,63 +496,72 @@ export function drawWorld(ctx, state) {
   ctx.translate(-camera.x, -camera.y);
 
   drawSea(ctx, state, view);
-  for (const causeway of CAUSEWAYS) drawCauseway(ctx, state, causeway);
   const visibleIslands = ISLANDS.filter((i) =>
     i.x + i.r * 1.3 > view.x && i.x - i.r * 1.3 < view.x + view.w &&
     i.y + i.r * 1.3 > view.y && i.y - i.r * 1.3 < view.y + view.h);
   for (const island of visibleIslands) drawIsland(ctx, state, island);
+  // Causeways over the sand ring and shallows: the road visibly runs
+  // from village to village, drowning in the middle.
+  for (const causeway of CAUSEWAYS) drawCauseway(ctx, state, causeway);
 
-  // drifting cloud shadows: soft dark pools sliding over sea and grass,
-  // the cheapest horizon a top-down world can steal
-  for (let i = 0; i < 5; i++) {
-    const spanX = view.w + 900;
-    const cx = view.x - 450 + ((i * 613 + state.time * (26 + i * 7)) % spanX);
-    const cy = view.y + ((i * 271) % Math.max(200, view.h)) + Math.sin(state.time * 0.22 + i * 2.1) * 26;
-    ctx.fillStyle = "rgba(16,52,72,0.11)";
-    for (const [dx, dy, rx, ry] of [[0, 0, 210, 58], [-130, 18, 130, 42], [140, 14, 150, 46]]) {
-      ctx.beginPath();
-      ctx.ellipse(cx + dx, cy + dy, rx, ry, -0.12, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // the squall front itself: a marching wall of dark cloud with a pale
-  // rain curtain under its leading edge — visible long before it hits
+  // The squall front itself: a marching WALL of dark cloud with a sharp
+  // pale leading edge and a rain curtain behind it — visible long before
+  // it hits, and unmistakably a front, not a stain on the sea.
   const front = state.weather.front;
   if (front && Math.hypot(front.x - camera.x, front.y - camera.y) < front.radius + 1100) {
     ctx.save();
     ctx.translate(front.x, front.y);
     ctx.rotate(front.angle);
-    const curtain = ctx.createLinearGradient(front.radius * 0.25, 0, front.radius, 0);
-    curtain.addColorStop(0, "rgba(70,100,125,0.34)");
-    curtain.addColorStop(1, "rgba(70,100,125,0)");
+    const R = front.radius;
+    // rain curtain: darkens only BEHIND the leading edge (west side)
+    const curtain = ctx.createLinearGradient(R * 0.55, 0, -R, 0);
+    curtain.addColorStop(0, "rgba(52,76,102,0.06)");
+    curtain.addColorStop(0.35, "rgba(44,68,96,0.46)");
+    curtain.addColorStop(1, "rgba(32,54,82,0.62)");
     ctx.fillStyle = curtain;
     ctx.beginPath();
-    ctx.ellipse(0, 0, front.radius, front.radius * 0.78, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, R, R * 0.8, 0, 0, Math.PI * 2);
     ctx.fill();
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.399;
-      const rr = front.radius * (0.18 + ((i * 41) % 62) / 100);
-      const px = Math.cos(a) * rr, py = Math.sin(a) * rr * 0.78;
-      const pr = 95 + ((i * 53) % 90);
-      ctx.fillStyle = i % 3 === 0 ? "rgba(38,58,80,0.62)" : "rgba(58,82,108,0.52)";
+    // cloud bank: puffs clustered along the curved leading edge, each
+    // with a lit top — a wall you can point at, not scattered ovals
+    for (let i = 0; i < 16; i++) {
+      const a = -1.25 + i * (2.5 / 15);
+      const px = Math.cos(a) * R * 0.88;
+      const py = Math.sin(a) * R * 0.72;
+      const pr = 105 + ((i * 53) % 70);
+      ctx.fillStyle = i % 3 === 0 ? "rgba(28,48,72,0.88)" : "rgba(44,68,96,0.84)";
       ctx.beginPath();
-      ctx.ellipse(px, py, pr, pr * 0.52, a * 0.3, 0, Math.PI * 2);
+      ctx.ellipse(px - pr * 0.35, py, pr, pr * 0.58, a * 0.25, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(210,228,240,0.35)";
+      ctx.fillStyle = "rgba(215,232,245,0.5)";
       ctx.beginPath();
-      ctx.ellipse(px - pr * 0.3, py - pr * 0.34, pr * 0.55, pr * 0.26, a * 0.3, 0, Math.PI * 2);
+      ctx.ellipse(px - pr * 0.55, py - pr * 0.36, pr * 0.58, pr * 0.27, a * 0.25, 0, Math.PI * 2);
       ctx.fill();
     }
-    // whitecaps whipped up along the leading edge
-    ctx.strokeStyle = "rgba(232,251,255,0.8)";
-    ctx.lineWidth = 5; ctx.lineCap = "round";
+    // second rank behind the wall, darker and lower
     for (let i = 0; i < 10; i++) {
-      const a = -1.1 + i * 0.24;
-      const px = Math.cos(a) * front.radius * 0.92;
-      const py = Math.sin(a) * front.radius * 0.72;
+      const a = -1.1 + i * (2.2 / 9);
+      const px = Math.cos(a) * R * 0.55 - R * 0.22;
+      const py = Math.sin(a) * R * 0.62;
+      const pr = 120 + ((i * 41) % 80);
+      ctx.fillStyle = "rgba(30,50,74,0.55)";
       ctx.beginPath();
-      ctx.arc(px, py, 26, Math.PI * 1.05, Math.PI * 1.75);
+      ctx.ellipse(px, py, pr, pr * 0.52, a * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // sharp pale leading edge line + whitecaps whipped up along it
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.lineWidth = 9; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, R * 0.94, R * 0.76, 0, -1.15, 1.15);
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 12; i++) {
+      const a = -1.1 + i * 0.2;
+      const px = Math.cos(a) * R * 1.0;
+      const py = Math.sin(a) * R * 0.82;
+      ctx.beginPath();
+      ctx.arc(px, py, 27, Math.PI * 1.05, Math.PI * 1.75);
       ctx.stroke();
     }
     ctx.restore();
@@ -454,7 +584,114 @@ export function drawWorld(ctx, state) {
 
   for (const field of state.decor.fields) if (near(field)) drawField(ctx, field);
   for (const buoy of state.decor.buoys) if (near(buoy)) drawBuoy(ctx, buoy, state.time);
+  // Reef teeth in the channels: a faint submerged shadow always, sharp
+  // rock teeth + foam + warning ring once revealed by lantern or chart.
+  let nearestReef = null, nearestReefD = Infinity, reefLabel = null;
+  for (const reef of REEFS) {
+    const d = dist(state.player.x, state.player.y, reef.x, reef.y);
+    if (d < nearestReefD) { nearestReefD = d; nearestReef = reef; }
+  }
+  for (const reef of REEFS) {
+    if (!near(reef)) continue;
+    const revealed = reefRevealed(state, reef);
+    ctx.fillStyle = revealed ? "rgba(24,52,66,0.55)" : "rgba(24,52,66,0.30)";
+    ctx.beginPath();
+    ctx.ellipse(reef.x, reef.y + 8, reef.r, reef.r * 0.42, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    if (revealed) {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4 + reef.x * 0.01;
+        const rx = reef.x + Math.cos(a) * reef.r * 0.55;
+        const ry = reef.y + Math.sin(a) * reef.r * 0.34;
+        const rh = 26 + (i % 3) * 13;
+        ctx.fillStyle = i % 2 ? "#5d6a72" : "#78858e";
+        ctx.beginPath();
+        ctx.moveTo(rx - 17, ry + 12); ctx.lineTo(rx, ry - rh); ctx.lineTo(rx + 17, ry + 12);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.beginPath();
+        ctx.moveTo(rx - 6, ry - rh + 12); ctx.lineTo(rx, ry - rh); ctx.lineTo(rx + 6, ry - rh + 12);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = "rgba(255,209,102,0.9)"; ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.ellipse(reef.x, reef.y + 6, reef.r + 12, (reef.r + 12) * 0.46, 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (reef === nearestReef && nearestReefD < 460) {
+        const labelX = reef.x - 150, labelY = reef.y + 42;
+        const labelSy = 360 + (labelY - camera.y) * camera.zoom;
+        const labelSx = 640 + (labelX - camera.x) * camera.zoom;
+        if (labelSy > 40 && labelSy < 655 && labelSx > 90 && labelSx < 1190) {
+          const lanternLit = state.weather.squall > 0.06 && (state.upgrades.lantern || 0) > 0;
+          reefLabel = {
+            x: labelX, y: labelY,
+            text: lanternLit ? "⚠ reef — lantern light" : "⚠ reef — chart marks it",
+          };
+        }
+      }
+    }
+  }
   drawRouteLine(ctx, state);
+  // Drift trail: the boat's real foam path, curving where wind, current
+  // and squall push bent it away from the red route line.
+  for (const point of state.trail || []) {
+    ctx.fillStyle = `rgba(10,74,104,${0.45 * point.life})`;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y + 12, 34 * point.life + 10, 13 * point.life + 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${0.85 * point.life})`;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y + 10, 30 * point.life + 8, 11 * point.life + 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Squall push arrows: three fat arrows shoving the hull downwind,
+  // sized by the real force squallPush applies this frame.
+  const push = squallPush(state, state.player.x, state.player.y);
+  if (state.player.mode === "boat" && push.intensity > 0.18) {
+    const pushAngle = Math.atan2(push.y, push.x);
+    const pushLen = 90 + push.intensity * 130;
+    ctx.lineCap = "round";
+    for (const offset of [-120, 0, 120]) {
+      const ox = state.player.x - Math.cos(pushAngle) * 150 - Math.sin(pushAngle) * offset;
+      const oy = state.player.y - Math.sin(pushAngle) * 150 + Math.cos(pushAngle) * offset;
+      for (const [style, width] of [["rgba(255,246,223,0.95)", 20], ["rgba(232,50,30,0.96)", 12]]) {
+        ctx.strokeStyle = style; ctx.fillStyle = style; ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(pushAngle) * pushLen, oy + Math.sin(pushAngle) * pushLen);
+        ctx.stroke();
+        const hx = ox + Math.cos(pushAngle) * (pushLen + 30);
+        const hy = oy + Math.sin(pushAngle) * (pushLen + 30);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + Math.cos(pushAngle + 2.6) * 30, hy + Math.sin(pushAngle + 2.6) * 30);
+        ctx.lineTo(hx + Math.cos(pushAngle - 2.6) * 30, hy + Math.sin(pushAngle - 2.6) * 30);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  // Mooring rope: a parked boat ties to the nearest dock within reach.
+  if (state.player.mode !== "boat") {
+    let bestDock = null, bestD = 300;
+    for (const island of ISLANDS) {
+      const dock = dockOf(island);
+      const d = dist(state.boat.x, state.boat.y, dock.x, dock.y);
+      if (d < bestD) { bestD = d; bestDock = dock; }
+    }
+    if (bestDock) {
+      ctx.strokeStyle = "rgba(93,61,28,0.9)"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(state.boat.x + 40, state.boat.y - 20);
+      ctx.quadraticCurveTo(
+        (state.boat.x + bestDock.x) / 2, (state.boat.y + bestDock.y) / 2 + 34,
+        bestDock.x, bestDock.y);
+      ctx.stroke();
+      ctx.fillStyle = "#5d3d1c";
+      ctx.beginPath(); ctx.arc(bestDock.x, bestDock.y, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (state.marker) {
     ctx.strokeStyle = PALETTE.routeSea; ctx.lineWidth = 4;
     const r = 20 + Math.sin(state.time * 5) * 5;
@@ -539,32 +776,62 @@ export function drawWorld(ctx, state) {
   for (const landmark of LANDMARKS) {
     const pos = landmarkPosition(landmark);
     if (!near(pos)) continue;
-    const topSy = 360 + (pos.y - 235 - camera.y) * camera.zoom;
+    const topSy = 360 + (pos.y - 305 - camera.y) * camera.zoom;
     if (topSy < 4) continue;   // never slice a landmark on the frame edge
     drawables.push({
       y: pos.y + 30,
-      draw: () => drawLandmark(ctx, landmark, pos.x, pos.y, state.time, state.discovered.has(landmark.id)),
+      draw: () => {
+        // 1.28x: landmarks tower over their isle with a long shadow —
+        // silhouettes that pull the courier across the water.
+        ctx.save();
+        ctx.translate(pos.x, pos.y + 34);
+        ctx.scale(1.28, 1.28);
+        ctx.translate(-pos.x, -(pos.y + 34));
+        drawLandmark(ctx, landmark, pos.x, pos.y, state.time, state.discovered.has(landmark.id));
+        ctx.restore();
+      },
     });
   }
   for (const npc of state.npcs) if (near(npc)) drawables.push({ y: npc.y + 14, draw: () => drawNpc(ctx, npc) });
   // Buried caches the tide has uncovered, near enough to dig: only the
   // closest one gets a label, the rest are a glinting chest in the sand.
   const exposedCaches = (state.caches || [])
-    .filter((cache) => near(cache) && tideCacheAvailable(cache, state.tideTime))
+    .filter((cache) => near(cache)
+      && (tideCacheAvailable(cache, state.tideTime) || tideCacheLanternVisible(cache, state)))
     .map((cache) => ({ cache, d: dist(state.player.x, state.player.y, cache.x, cache.y) }))
     .filter((entry) => entry.d < 680)
     .sort((a, b) => a.d - b.d);
   exposedCaches.forEach(({ cache, d }, i) => {
     drawables.push({
       y: cache.y + 18,
-      draw: () => drawTideCache(ctx, cache, state.time, i === 0 && d < 260),
+      draw: () => drawTideCache(ctx, cache, state.time, i === 0 && d < 260 && !state.cleanHud),
     });
   });
   if (state.player.mode !== "boat") {
     drawables.push({ y: state.boat.y + 10, draw: () => drawBoat(ctx, state.boat, state.wind, state.time, state.upgrades.bigSail, false) });
   }
   if (state.player.mode !== "cart") {
-    drawables.push({ y: state.cart.y + 16, draw: () => drawCart(ctx, state.cart, state.time, false) });
+    drawables.push({
+      y: state.cart.y + 16,
+      draw: () => {
+        drawCart(ctx, state.cart, state.time, false);
+        // Wheels in the wash: foam rings around a cart the tide caught.
+        if (terrainAt(state.cart.x, state.cart.y) === "causeway") {
+          ctx.strokeStyle = "rgba(255,255,255,0.92)"; ctx.lineWidth = 6; ctx.lineCap = "round";
+          for (const side of [-1, 1]) {
+            const wx = state.cart.x - Math.sin(state.cart.angle) * side * 40;
+            const wy = state.cart.y + Math.cos(state.cart.angle) * side * 40;
+            ctx.beginPath();
+            ctx.ellipse(wx, wy + 14, 34, 13, state.cart.angle, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(232,251,255,0.55)";
+          ctx.beginPath();
+          ctx.ellipse(state.cart.x, state.cart.y + 22, 72, 24, state.cart.angle, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+    });
   }
   const p = state.player;
   drawables.push({
@@ -577,7 +844,32 @@ export function drawWorld(ctx, state) {
         drawCart(ctx, state.cart, state.time, true);
         drawCourier(ctx, { ...p, x: p.x + 52, y: p.y - 4 }, carriedParcels(state.parcels).length, state.time, 1.95);
       } else {
+        // Wading the drowning road: foam ring at the knees and splash
+        // droplets kicked up with every step — the hook, on the body.
+        const terrain = terrainAt(p.x, p.y);
+        const wading = terrain === "causeway" || terrain === "shallow";
+        if (wading) {
+          ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = 7; ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + 34, 58, 20, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(232,251,255,0.6)";
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + 36, 52, 17, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
         drawCourier(ctx, p, carriedParcels(state.parcels).length, state.time);
+        if (wading && p.moving) {
+          ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = 5;
+          for (let i = 0; i < 8; i++) {
+            const a = -2.6 + i * 0.62 + Math.sin(state.time * 6 + i) * 0.14;
+            const r0 = 30, r1 = 52 + (i % 3) * 12;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(a) * r0, p.y + 30 + Math.sin(a) * r0 * 0.5);
+            ctx.lineTo(p.x + Math.cos(a) * r1, p.y + 30 + Math.sin(a) * r1 * 0.72 - 16);
+            ctx.stroke();
+          }
+        }
       }
     },
   });
@@ -615,6 +907,10 @@ export function drawWorld(ctx, state) {
     }
   }
   ctx.globalAlpha = 1;
+  if (reefLabel) {
+    drawLabelPlate(ctx, reefLabel.x, reefLabel.y, reefLabel.text,
+      { size: 19, bg: "rgba(96,64,14,0.94)", edge: "rgba(255,209,102,0.95)" });
+  }
 
   // Island + landmark name plates, kept clear of whatever HUD is up and of
   // the frame edges: a label that would clip is shifted a little or skipped,
@@ -663,7 +959,7 @@ export function drawWorld(ctx, state) {
     if (!closestLandmark || d < closestLandmark.d) closestLandmark = { landmark, pos, d };
   }
   if (closestLandmark && closestLandmark.d < 440 + (state.upgrades.lantern || 0) * 160) {
-    drawSafeLabel(closestLandmark.pos.x, closestLandmark.pos.y - 252,
+    drawSafeLabel(closestLandmark.pos.x, closestLandmark.pos.y - 318,
       "★ " + closestLandmark.landmark.name,
       { size: 20, bg: "rgba(122,74,99,0.88)", edge: "rgba(255,200,69,0.8)" });
   }
@@ -683,10 +979,10 @@ export function drawWorld(ctx, state) {
     ctx.fillRect(0, 0, 1280, 720);
   }
   if (state.weather.raining) {
-    ctx.strokeStyle = "rgba(190,230,255,0.55)";
+    ctx.strokeStyle = "rgba(190,230,255,0.42)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 58; i++) {
       const x = (i * 173 + state.time * 620) % 1340 - 30;
       const y = (i * 271 + state.time * 980) % 760 - 20;
       ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 26);
@@ -695,15 +991,15 @@ export function drawWorld(ctx, state) {
   }
   // wind streaks: the invisible force that fills the sail, made visible
   if (state.wind.speed > 40) {
-    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
     ctx.lineWidth = 2.6; ctx.lineCap = "round";
     const wx = Math.cos(state.wind.angle), wy = Math.sin(state.wind.angle);
     ctx.beginPath();
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 11; i++) {
       const x = (i * 211 + state.time * state.wind.speed * 7) % 1400 - 60;
       const y = (i * 149 + state.time * 60) % 720;
       ctx.moveTo(x, y);
-      ctx.lineTo(x + wx * 46, y + wy * 46);
+      ctx.lineTo(x + wx * 34, y + wy * 34);
     }
     ctx.stroke();
   }

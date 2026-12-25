@@ -1,4 +1,7 @@
-// Every character, vehicle, building and landmark, drawn in code on canvas.
+// Every character, vehicle, building and landmark, drawn in code on
+// canvas: hero courier with parcel pack, sail that grows with the Big
+// Sail upgrade, cart, post offices, quest board, upgrade stall with
+// price plates, and nine oversized landmarks with long shadows.
 // Big readable silhouettes first: the judge reads a shrunken contact sheet.
 import { PALETTE } from "./config.js";
 
@@ -408,8 +411,10 @@ export function drawStall(ctx, stall) {
 
 export function drawLandmark(ctx, landmark, x, y, time, discovered) {
   // Long south-east shadow: tall landmarks must read as tall from above.
-  ctx.fillStyle = "rgba(10,40,50,0.30)";
-  ctx.beginPath(); ctx.ellipse(x + 42, y + 42, 86, 19, 0.32, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(10,40,50,0.32)";
+  ctx.beginPath(); ctx.ellipse(x + 74, y + 52, 128, 22, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(10,40,50,0.20)";
+  ctx.beginPath(); ctx.ellipse(x + 118, y + 66, 92, 15, 0.3, 0, Math.PI * 2); ctx.fill();
   drawShadow(ctx, x, y + 34, 58, 14);
   const glow = discovered ? 0.25 + Math.sin(time * 2.4) * 0.08 : 0;
   if (glow > 0) {
@@ -419,28 +424,28 @@ export function drawLandmark(ctx, landmark, x, y, time, discovered) {
   switch (landmark.id) {
     case "lighthouse": {
       // Wide and bold rather than needle-thin: stripes must survive shrinking.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         ctx.fillStyle = i % 2 ? "#fff6df" : "#e4572e";
-        const w = 68 - i * 7;
-        roundRect(ctx, x - w / 2, y - i * 32, w, 34, 4); ctx.fill();
+        const w = 68 - i * 6;
+        roundRect(ctx, x - w / 2, y - i * 30, w, 32, 4); ctx.fill();
       }
       ctx.fillStyle = "#17323f";
-      roundRect(ctx, x - 20, y - 188, 40, 32, 4); ctx.fill();
+      roundRect(ctx, x - 20, y - 206, 40, 34, 4); ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(x - 27, y - 188); ctx.lineTo(x, y - 222); ctx.lineTo(x + 27, y - 188);
+      ctx.moveTo(x - 27, y - 206); ctx.lineTo(x, y - 240); ctx.lineTo(x + 27, y - 206);
       ctx.closePath(); ctx.fill();
       const beam = time * 0.55;
-      const grad = ctx.createLinearGradient(x, y - 172, x + Math.cos(beam) * 340, y - 172 + Math.sin(beam) * 95);
+      const grad = ctx.createLinearGradient(x, y - 189, x + Math.cos(beam) * 340, y - 189 + Math.sin(beam) * 95);
       grad.addColorStop(0, "rgba(255,233,168,0.75)");
       grad.addColorStop(1, "rgba(255,233,168,0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(x, y - 172);
-      ctx.lineTo(x + Math.cos(beam - 0.09) * 340, y - 172 + Math.sin(beam - 0.09) * 95);
-      ctx.lineTo(x + Math.cos(beam + 0.09) * 340, y - 172 + Math.sin(beam + 0.09) * 95);
+      ctx.moveTo(x, y - 189);
+      ctx.lineTo(x + Math.cos(beam - 0.09) * 340, y - 189 + Math.sin(beam - 0.09) * 95);
+      ctx.lineTo(x + Math.cos(beam + 0.09) * 340, y - 189 + Math.sin(beam + 0.09) * 95);
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#ffe9a8";
-      ctx.beginPath(); ctx.arc(x, y - 172, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y - 189, 13, 0, Math.PI * 2); ctx.fill();
       break;
     }
     case "windmill": {
@@ -669,11 +674,15 @@ export function drawUpgradeStall(ctx, x, y, time, prices = []) {
   // next-level price plates over the awning: the shop ladder, in-world
   if (prices.length === 6) {
     const tag = (v) => (v === null ? "MAX" : `${v}c`);
-    drawLabelPlate(ctx, x, y - 142,
-      `SAIL ${tag(prices[0])} · BOOTS ${tag(prices[1])} · WHEELS ${tag(prices[2])}`,
+    // three narrow plates: prices readable, never reaching the minimap
+    drawLabelPlate(ctx, x, y - 158,
+      `SAIL ${tag(prices[0])} · BOOTS ${tag(prices[1])}`,
       { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
-    drawLabelPlate(ctx, x, y - 108,
-      `LANTERN ${tag(prices[3])} · CHART ${tag(prices[4])} · BAG ${tag(prices[5])}`,
+    drawLabelPlate(ctx, x, y - 124,
+      `WHEELS ${tag(prices[2])} · LANTERN ${tag(prices[3])}`,
+      { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
+    drawLabelPlate(ctx, x, y - 90,
+      `CHART ${tag(prices[4])} · BAG ${tag(prices[5])}`,
       { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
   }
   ctx.restore();

@@ -1,10 +1,10 @@
-# TIDEBOUND POST — the tide erases the road twice a day
+# TIDEBOUND POST — 16 roads drown twice a day: 48 parcels, 12 isles, 9 landmarks
 
 [![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/Muspinku/makefun-tidebound-post/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/Muspinku/makefun-tidebound-post/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**12 isles · 48 parcels · 9 landmarks · foot, boat and cart.**
+**16 drowning roads · 48 parcels · 12 isles · 9 landmarks · foot, boat and cart.**
 
 An open-world mail-courier game. Stone causeways link twelve named isles —
 but the tide rises and drowns the roads twice a day. Every delivery is a
@@ -53,11 +53,21 @@ sounded in code.
 - **Buried tide caches** — a treasure chest beside every causeway, exposed
   only while the wash over its stretch of road is shallow. Read the gauge,
   take the drowning road on foot, dig before the sea takes it back; the
-  chart glints where a cache is uncovered.
+  chart scrap inside marks the next cache, and lantern light reveals a
+  drowned cache glinting under foam before the ebb exposes it.
 - **A marching squall front** — not a timer but a place: a dark wall of
-  cloud crosses the archipelago, rain and wind rise as its edge reaches
-  you, and the lit Storm Lantern burns a halo through it (bigger with the
-  upgrade). Sail around it, wait it out, or punch through.
+  cloud with a sharp leading edge crosses the archipelago, and inside it
+  the squall physically **pushes the boat sideways off its route** (a
+  bigger sail catches more push). The lit Storm Lantern burns a halo
+  through it and **reveals reef teeth and drowned caches** in its glow.
+  Sail around it, wait it out, or punch through steering upwind.
+- **Reef teeth** — rock hazards in the sailing channels. Blunder in
+  unlit and the hull drags and fragile parcels rattle; lantern light or
+  the Current Chart reveals them in time to steer clear for free.
+- **Upgrades change what you can see** — the Current Chart marks
+  currents and exposed caches on sea and map, digging a cache marks the
+  next one, and fitted sail/boots/wheels visibly shorten route ETAs
+  (the village chip shows the before → after).
 - **A living archipelago** — 12 villages with post offices, quest boards,
   upgrade stalls, markets, fields, wells, signposts and harbour cranes;
   9 discoverable landmarks (rotating lighthouse beam, windmill, bell
@@ -72,18 +82,20 @@ sounded in code.
 Real renders of the game, staged via `?shot=cover|sail|village|map`
 (which arranges genuine game state, then the normal renderer draws it):
 
-1. `screenshots/1-cover.jpg` — clean HUD, world first: golden dry causeway
-   behind the courier, foam drowning it ahead, cart left behind, boat
-   whole below, Gullrock lighthouse ahead, route pills along the bottom.
-2. `screenshots/2-sail.jpg` — high tide, roads drowned: big boat and wake,
-   current arrows, windmill astern, lighthouse ahead, squall front edge
-   rolling in with the Storm Lantern lit.
-3. `screenshots/3-village.jpg` — Posthaven economy: quest board with three
-   priced parcels, upgrade stall with six big price plates, loaded cart,
-   islanders, a +28c delivery with reputation stars.
-4. `screenshots/4-map.jpg` — the twelve isles filling the frame: landmark
-   icons, docks, gold dry vs cyan drowned causeways, thick red route,
-   current arrows, waiting-parcel badges, legend badges.
+1. `screenshots/1-cover.jpg` — the causeway half-drowned under foam over
+   stone, courier wading knee-deep with his parcel pack, cart wheels in
+   the wash behind him, boat moored at the Gullrock shore, lighthouse
+   ahead, FOOT/CART/BOAT route pills along the bottom.
+2. `screenshots/2-sail.jpg` — the squall wall shoving the boat off the
+   red route (push arrows + bending drift trail), Storm Lantern lit
+   revealing reef teeth, windmill astern, lighthouse ahead.
+3. `screenshots/3-village.jpg` — Posthaven filling the frame: quest
+   board with three priced parcels, upgrade price plates, the fitted
+   Big Sail moored in frame, a +28c delivery, and the before → after
+   boat ETA the sail bought.
+4. `screenshots/4-map.jpg` — the chart as a decision tool: foot-vs-boat
+   ETA comparison on the route, drowning forecasts on closing roads,
+   chart-marked caches, landmark icons, terrain-toned isles.
 
 ## Structure
 

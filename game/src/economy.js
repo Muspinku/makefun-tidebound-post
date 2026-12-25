@@ -1,5 +1,9 @@
-// Coins and the six upgrades. Every upgrade changes how the game feels.
-// Pure logic, no DOM — the simulation checks the ladder is climbable.
+// Coins and the six upgrades. Every upgrade changes how the game feels
+// AND what the world shows you: the Storm Lantern reveals reef teeth and
+// drowned caches inside its glow, the Current Chart marks exposed caches
+// and currents on the map, Tide Boots open deeper causeways, Big Sail
+// shortens boat routes but catches more squall push. Pure logic, no DOM
+// — the simulation checks the ladder is climbable.
 export const UPGRADES = [
   {
     id: "bigSail", name: "Big Sail", icon: "⛵", maxLevel: 3, basePrice: 70,
@@ -15,11 +19,11 @@ export const UPGRADES = [
   },
   {
     id: "lantern", name: "Storm Lantern", icon: "🏮", maxLevel: 2, basePrice: 45,
-    effect: "squalls steal far less view; landmarks glow sooner",
+    effect: "reveals reef teeth + drowned caches in its glow; squalls steal less view",
   },
   {
     id: "currentMap", name: "Current Chart", icon: "🗺️", maxLevel: 2, basePrice: 60,
-    effect: "currents drawn on sea + map; boat rides them +18%",
+    effect: "currents + exposed caches marked on sea and map; boat rides currents +18%",
   },
   {
     id: "postBag", name: "Postmaster Bag", icon: "🎒", maxLevel: 3, basePrice: 80,

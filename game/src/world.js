@@ -1,5 +1,8 @@
-// The archipelago itself: 12 named isles, stone causeways, 9 landmarks.
-// Pure data + geometry. No DOM, so Node simulations can import this file.
+// The archipelago itself: 12 named isles, 16 drowning stone causeways,
+// 9 landmarks, reef teeth in the sailing channels, and a distinct terrain
+// signature per isle (salt pans, kelp forest, wreck rocks, shell sand...)
+// so no two islands read as the same green blob. Pure data + geometry.
+// No DOM, so Node simulations can import this file.
 import { WORLD, clamp, dist } from "./config.js";
 import { makeRng } from "./rng.js";
 
@@ -42,7 +45,44 @@ export const LANDMARKS = [
   { id: "arch-bridge", name: "Archfall Bridge", island: 11, dx: 120, dy: -60 },
 ];
 
-const GRASS_TONES = ["#58a85c", "#4f9e63", "#63ad55", "#55a06e"];
+// One terrain signature per isle: the renderer paints it inside the shore
+// (white salt pans, dark kelp, grey wreck rock, pink shell sand, wheat...)
+// and the big map uses the same tone, so scope reads at every zoom.
+export const ISLAND_TERRAIN = [
+  { tone: "#58a85c", signature: "plaza" },      // Posthaven
+  { tone: "#5d9e6a", signature: "rocky" },      // Gullrock
+  { tone: "#6fae5e", signature: "salt-pans" },  // Brinewick
+  { tone: "#3f8f52", signature: "kelp" },       // Kelpford
+  { tone: "#63ad55", signature: "market" },     // Saltmere
+  { tone: "#7fae4e", signature: "wheat" },      // Ternwick
+  { tone: "#6db37a", signature: "shell-sand" }, // Shellhaven
+  { tone: "#55a06e", signature: "stone-plaza" },// Bellreach
+  { tone: "#5f9e63", signature: "wreck-rock" }, // Wreckshore
+  { tone: "#4f9e63", signature: "grey-rock" },  // Stonewick
+  { tone: "#4aa88a", signature: "lagoon" },     // Whalecall
+  { tone: "#5da85f", signature: "lanterns" },   // Archfall
+];
+const GRASS_TONES = ISLAND_TERRAIN.map((t) => t.tone);
+
+// Reef teeth: rock hazards sitting in the sailing channels beside the
+// causeways. A boat that blunders into one unlit slows and shakes; the
+// Storm Lantern (or Current Chart) reveals the teeth in time to steer
+// clear — see player.js reef drag and the lantern reveal in render.js.
+export const REEFS = [
+  { x: 1085, y: 965, r: 62 }, { x: 1585, y: 1330, r: 70 },
+  { x: 2245, y: 1235, r: 66 }, { x: 2855, y: 1305, r: 72 },
+  { x: 905, y: 1035, r: 58 }, { x: 985, y: 555, r: 64 },
+  { x: 1665, y: 520, r: 60 }, { x: 2320, y: 470, r: 68 },
+  { x: 2965, y: 555, r: 62 }, { x: 1605, y: 880, r: 66 },
+  { x: 760, y: 1835, r: 64 }, { x: 1745, y: 1990, r: 70 },
+  { x: 2760, y: 1825, r: 66 }, { x: 1230, y: 1690, r: 58 },
+];
+export function reefAt(x, y) {
+  for (const reef of REEFS) {
+    if (Math.hypot(x - reef.x, y - reef.y) < reef.r) return reef;
+  }
+  return null;
+}
 
 // Organic island outline: radius modulated by three harmonics, fixed per isle
 // so the minimap, big map and the real shore always show the identical shape.
@@ -196,10 +236,15 @@ export function buildDecor(seedText) {
     // Pale far islets on the horizon edge of the chart: depth cue only,
     // too far and too small to land on, so the sea never ends in flat teal.
     farIslets: [
-      { x: 240, y: 300, r: 150 }, { x: 1620, y: 130, r: 120 },
-      { x: 3380, y: 1180, r: 165 }, { x: 300, y: 2280, r: 140 },
-      { x: 1760, y: 2320, r: 155 }, { x: 3450, y: 2280, r: 130 },
-      { x: 90, y: 1180, r: 105 }, { x: 3520, y: 120, r: 120 },
+      { x: 240, y: 300, r: 190 }, { x: 1620, y: 130, r: 155 },
+      { x: 3380, y: 1180, r: 205 }, { x: 300, y: 2280, r: 175 },
+      { x: 1760, y: 2320, r: 195 }, { x: 3450, y: 2280, r: 165 },
+      { x: 90, y: 1180, r: 140 }, { x: 3520, y: 120, r: 150 },
+      // layered horizon inside the sailing frame: paler land behind the
+      // channels so the world visibly continues past every screenshot edge
+      { x: 1830, y: 690, r: 150 }, { x: 430, y: 330, r: 125 },
+      { x: 3050, y: 2050, r: 170 }, { x: 1150, y: 2330, r: 145 },
+      { x: 2280, y: 150, r: 135 }, { x: 120, y: 1900, r: 130 },
     ],
   };
   for (const island of ISLANDS) {
@@ -332,7 +377,7 @@ export const LANDMARK_LORE = {
   "arch-bridge": "Lanterns on the arch mark the safest night water.",
 };
 
-export function grassTone(island) { return GRASS_TONES[island.hue % GRASS_TONES.length]; }
+export function grassTone(island) { return GRASS_TONES[island.id % GRASS_TONES.length]; }
 export function clampToWorld(entity, margin = 30) {
   entity.x = clamp(entity.x, margin, WORLD.width - margin);
   entity.y = clamp(entity.y, margin, WORLD.height - margin);

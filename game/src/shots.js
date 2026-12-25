@@ -1,6 +1,10 @@
-// Screenshot staging: ?shot=cover|sail|village|map arranges REAL game state
-// (position, tide, parcels, weather front, camera, clean HUD) and then the
-// normal renderer draws it. Nothing here paints pixels — honest renders.
+// Screenshot staging: ?shot=cover|sail|village|map arranges REAL game
+// state (position, tide, parcels, weather front, drift trail, camera,
+// clean HUD) and then the normal renderer draws it. Cover: courier
+// wading the half-drowned causeway, cart wheels in foam, boat moored at
+// the far shore. Sail: squall wall shoving the boat off-route, lantern
+// revealing reef teeth. Village: fitted sail + chart consequence.
+// Map: foot-vs-boat ETA comparison. Nothing paints pixels — honest.
 import { ISLANDS, postOfficeOf } from "./world.js";
 import { parcelPay } from "./quests.js";
 import { squallFrontIntensity } from "./weather.js";
@@ -47,14 +51,17 @@ export function applyShot(state, shot) {
     // behind the courier, foam drowning it ahead — Gullrock lighthouse
     // big inside the top-right, boat whole in the water below, cart left
     // on the dry stretch, a buried cache glinting by the shore.
-    state.tideTime = 62;               // cart road drowned, foot closes in ~6s
+    state.tideTime = 64.5;             // causeway half-drowned, foot closes in ~3s
     state.dayTime = 300;
     state.time = 4.7;                  // lighthouse beam sweeping the road
     p.mode = "foot";
-    p.x = 950; p.y = 1320; p.angle = -0.68; p.moving = true; p.walkPhase = 1.2;
-    state.cart.x = 835; state.cart.y = 1385; state.cart.angle = -0.68;
-    state.boat.x = 1120; state.boat.y = 1360; state.boat.angle = -0.68;
-    state.camera.x = 990; state.camera.y = 1035; state.camera.zoom = 0.68;
+    // mid-causeway, knee-deep in foam, parcel pack on his back
+    p.x = 1003; p.y = 1278; p.angle = -0.68; p.moving = true; p.walkPhase = 1.2;
+    // cart abandoned behind him, wheels already in the wash
+    state.cart.x = 910; state.cart.y = 1347; state.cart.angle = -0.68;
+    // boat waiting moored off the Gullrock shore, rope to its dock
+    state.boat.x = 1195; state.boat.y = 1385; state.boat.angle = -0.68;
+    state.camera.x = 1010; state.camera.y = 1085; state.camera.zoom = 0.76;
     state.objective = "3 parcels to Gullrock — road drowning!";
     state.nearbyHint = null;
     state.wind.angle = -0.6; state.wind.speed = 42;
@@ -69,13 +76,18 @@ export function applyShot(state, shot) {
     state.time = 4.2;
     state.upgrades.lantern = 1;        // the lantern upgrade, proven lit
     p.mode = "boat";
-    p.x = 990; p.y = 922; p.angle = -0.32; p.vx = 120; p.vy = -40;
+    p.x = 1010; p.y = 905; p.angle = -0.32; p.vx = 120; p.vy = -40; p.moving = true;
     state.boat.x = p.x; state.boat.y = p.y; state.boat.angle = p.angle;
     state.cart.x = 760; state.cart.y = 1492; state.cart.angle = 0.4;
-    state.camera.x = 1040; state.camera.y = 855; state.camera.zoom = 0.64;
-    state.objective = "HIGH TIDE — roads drowned, sail!";
+    state.camera.x = 1050; state.camera.y = 830; state.camera.zoom = 0.70;
+    state.objective = "⚠ SQUALL PUSHES YOU OFF-ROUTE";
     state.wind.angle = -0.3; state.wind.speed = 64;
-    state.weather.front = { x: 430, y: 700, angle: -0.08, speed: 58, radius: 850 };
+    // drift trail bending south of the red route: the push, proven
+    state.trail = [
+      { x: 828, y: 1022, life: 0.55 }, { x: 883, y: 986, life: 0.68 },
+      { x: 938, y: 946, life: 0.8 }, { x: 978, y: 922, life: 0.92 },
+    ];
+    state.weather.front = { x: 330, y: 780, angle: -0.08, speed: 58, radius: 850 };
     state.weather.squall = squallFrontIntensity(state.weather.front, p.x, p.y);
     state.weather.raining = state.weather.squall > 0.32;
   }
@@ -90,10 +102,11 @@ export function applyShot(state, shot) {
     const post = postOfficeOf(ISLANDS[0]);
     p.mode = "foot";
     p.x = post.x + 40; p.y = post.y + 110; p.angle = -2.2; p.moving = true; p.walkPhase = 2.1;
-    state.cart.x = post.x + 317; state.cart.y = post.y + 64; state.cart.angle = 0.5;
-    state.boat.x = 1500; state.boat.y = 900; state.boat.angle = -0.5;
-    state.camera.x = 632; state.camera.y = 1548; state.camera.zoom = 1.08;
-    state.objective = "Posthaven — upgrade, reload, beat the tide";
+    state.cart.x = 900; state.cart.y = 1740; state.cart.angle = 0.5;
+    // the fitted Big Sail, moored off the east shore in frame
+    state.boat.x = 1065; state.boat.y = 1680; state.boat.angle = -0.5;
+    state.camera.x = 680; state.camera.y = 1580; state.camera.zoom = 1.15;
+    state.objective = "SAIL fitted — beat the tide";
     // Exactly three priced parcels on the board; no other Posthaven mail
     // is available yet this morning, so the board and badges agree.
     const board = [
@@ -127,7 +140,7 @@ export function applyShot(state, shot) {
     // UPGRADES plate, the quest board and the bottom chip.
     state.particles = [
       {
-        x: p.x - 142, y: p.y + 108, vx: 0, vy: 0, life: 1, size: 5,
+        x: p.x - 142, y: p.y + 72, vx: 0, vy: 0, life: 1, size: 5,
         color: "#ffc845", text: "+28c ★★★", textSize: 36, frozen: true,
       },
       ...Array.from({ length: 14 }, (_, i) => ({
@@ -145,7 +158,7 @@ export function applyShot(state, shot) {
   }
 
   if (shot === "map") {
-    state.tideTime = 64;
+    state.tideTime = 64.5;
     state.dayTime = 300;
     state.time = 1.0;
     p.mode = "foot";

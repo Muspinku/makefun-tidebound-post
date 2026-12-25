@@ -2,9 +2,14 @@
 // A cache sits beside a stone causeway; it is exposed only while the local
 // wash over its stretch of road is shallow, so the reward belongs to the
 // courier who reads the tide gauge and takes the drowning road on foot.
+// Digging one up has a consequence beyond coins: inside is a tide-chart
+// scrap that marks the NEXT cache on the map for the rest of the cycle,
+// and the lit Storm Lantern reveals a drowned cache glinting under foam
+// before the ebb exposes it — information that changes the next route.
 import { ISLANDS, CAUSEWAYS } from "./world.js";
 import { causewaySubmergence } from "./tide.js";
 import { dist } from "./config.js";
+import { lanternGlowRadius } from "./weather.js";
 
 // One cache per causeway. Ends of a road dry first, middles last, so the
 // staging point along the road decides how early each cache appears.
@@ -50,6 +55,10 @@ export function collectTideCache(state) {
     cache.collectedCycle = Math.floor(state.tideTime / 240);
     state.coins += cache.coins;
     state.reputation += 1;
+    // The chart scrap inside marks the next cache along the roads.
+    const next = state.caches.find((c) => c.id !== cache.id
+      && c.collectedCycle !== cache.collectedCycle);
+    state.revealedCacheId = next ? next.id : null;
     return cache;
   }
   return null;
@@ -73,6 +82,15 @@ export function applyTideCacheCycles(caches, cycles) {
   caches.forEach((cache, i) => {
     if (Number.isInteger(cycles[i])) cache.collectedCycle = cycles[i];
   });
+}
+
+// Lantern reveal: a drowned cache inside the lit glow glints under the
+// foam — visible, not yet diggable. The courier can plan the ebb return.
+export function tideCacheLanternVisible(cache, state) {
+  if ((state.upgrades.lantern || 0) <= 0) return false;
+  if (state.weather.squall <= 0.06) return false;
+  if (cache.collectedCycle === Math.floor(state.tideTime / 240)) return false;
+  return dist(state.player.x, state.player.y, cache.x, cache.y) < lanternGlowRadius(state);
 }
 
 export function exposedTideCacheCount(state) {

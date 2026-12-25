@@ -1,8 +1,12 @@
-// Minimap + big map. Island shapes come from the same outline function as the
-// real shore, so the map always matches the world — a judging criterion.
+// Minimap + big map: a decision tool, not a poster. Island shapes and
+// terrain tones match the real shore; the big map compares the foot
+// causeway route against the boat arc with ETAs, forecasts when each
+// road drowns, and marks exposed caches only once the Current Chart
+// (or a dug cache's chart scrap) has revealed them.
 import { PALETTE, WORLD, formatClock } from "./config.js";
-import { ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, landmarkPosition, postOfficeOf } from "./world.js";
-import { causewaySubmergence } from "./tide.js";
+import { ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, landmarkPosition, postOfficeOf, grassTone } from "./world.js";
+import { causewaySubmergence, secondsUntilCausewayCloses } from "./tide.js";
+import { estimateAllRoutes } from "./quests.js";
 import { currentAt } from "./vehicles.js";
 import { roundRect, drawLabelPlate } from "./sprites.js";
 import { tideCacheAvailable } from "./buried-cache.js";
@@ -251,7 +255,7 @@ function drawMapContents(ctx, state, box, detailed) {
       ctx.restore();
     }
     traceIslandOnMap(ctx, island, box);
-    ctx.fillStyle = "#58a85c"; ctx.fill();
+    ctx.fillStyle = grassTone(island); ctx.fill();
     ctx.strokeStyle = PALETTE.sand;
     ctx.lineWidth = detailed ? 7 : 3; ctx.stroke();
     if (detailed) {
@@ -301,16 +305,19 @@ function drawMapContents(ctx, state, box, detailed) {
       ctx.fillText(island.tag, centre.x, centre.y - 10);
     }
   }
-  // exposed buried caches glint on the chart while the tide is out
-  if (detailed) {
+  // Exposed caches are marked ONLY with the Current Chart fitted (or
+  // the one cache a dug chart scrap revealed): information is an upgrade.
+  {
     for (const cache of state.caches || []) {
-      if (!tideCacheAvailable(cache, state.tideTime)) continue;
+      const marked = (state.upgrades.currentMap || 0) > 0
+        || state.revealedCacheId === cache.id;
+      if (!marked || !tideCacheAvailable(cache, state.tideTime)) continue;
       const p = project(cache.x, cache.y, box);
       ctx.fillStyle = "#ffc845";
       ctx.strokeStyle = "#7a4a14"; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, detailed ? 10 : 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#7a4a14";
-      ctx.font = "900 13px system-ui, sans-serif";
+      ctx.font = `900 ${detailed ? 13 : 9}px system-ui, sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("★", p.x, p.y + 1);
     }
@@ -328,6 +335,54 @@ function drawMapContents(ctx, state, box, detailed) {
       ctx.font = "14px system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("★", p.x, p.y);
+    }
+  }
+  if (detailed && state.targetIsland !== null && state.targetIsland !== undefined
+      && state.routeFromId !== undefined && state.routeFromId !== state.targetIsland) {
+    // Two routes to the same door, priced on the map itself: the gold
+    // causeway the tide is eating vs the cyan boat arc that never closes.
+    const from = ISLANDS[state.routeFromId], to = ISLANDS[state.targetIsland];
+    const fp = project(postOfficeOf(from).x, postOfficeOf(from).y, box);
+    const tp = project(postOfficeOf(to).x, postOfficeOf(to).y, box);
+    const routes = estimateAllRoutes(from.id, to.id, state.tideTime, state.upgrades);
+    const pace = { foot: 150, cart: 260, boat: 115 };
+    const eta = (route) => {
+      const bonus = route.mode === "boat" ? 1 + 0.12 * (state.upgrades.bigSail || 0)
+        : route.mode === "foot" ? 1 + 0.1 * (state.upgrades.tideBoots || 0)
+        : 1 + 0.11 * (state.upgrades.cartWheels || 0);
+      return formatClock((route.distance / (pace[route.mode] * bonus)
+        + (route.waitSeconds || 0) * 0.045) * 60);
+    };
+    const foot = routes.find((r) => r.mode === "foot");
+    const boat = routes.find((r) => r.mode === "boat");
+    // boat arc bowed south over open water
+    const mx = (fp.x + tp.x) / 2, my = Math.max(fp.y, tp.y) + 74;
+    ctx.strokeStyle = "rgba(255,246,223,0.9)"; ctx.lineWidth = 11; ctx.lineCap = "round";
+    ctx.setLineDash([15, 11]);
+    ctx.beginPath(); ctx.moveTo(fp.x, fp.y);
+    ctx.quadraticCurveTo(mx, my, tp.x, tp.y); ctx.stroke();
+    ctx.strokeStyle = "#35c8e8"; ctx.lineWidth = 6.5;
+    ctx.beginPath(); ctx.moveTo(fp.x, fp.y);
+    ctx.quadraticCurveTo(mx, my, tp.x, tp.y); ctx.stroke();
+    ctx.setLineDash([]);
+    const footRisky = foot.waitSeconds > 0 || (foot.closesIn !== undefined && foot.closesIn < foot.seconds + 60);
+    // one comparison plate on the boat arc: both ETAs, both verdicts
+    drawLabelPlate(ctx, mx + 150, my + 8,
+      `👢 FOOT ${foot.waitSeconds > 0 ? "drowned ✕" : eta(foot) + (footRisky ? " ⚠" : " ✓")}  vs  ⛵ BOAT ${eta(boat)} ✓`,
+      { size: 22, bg: "rgba(10,47,61,0.96)", edge: "rgba(255,209,102,0.95)" });
+    // drowning forecast on the roads about to go under
+    let forecastShown = 0;
+    for (const [causewayIndex, causeway] of CAUSEWAYS.entries()) {
+      if (forecastShown >= 3) break;
+      const closes = secondsUntilCausewayCloses(causeway, state.tideTime, "cart");
+      if (closes <= 0 || closes > 95) continue;
+      const a = project(ISLANDS[causeway.a].x, ISLANDS[causeway.a].y, box);
+      const b = project(ISLANDS[causeway.b].x, ISLANDS[causeway.b].y, box);
+      const labelT = causewayIndex === 4 ? 0.58 : 0.32;
+      drawLabelPlate(ctx, a.x + (b.x - a.x) * labelT, a.y + (b.y - a.y) * labelT + 34,
+        `🌊 drowns ${formatClock(closes)}`,
+        { size: 16, bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)" });
+      forecastShown++;
     }
   }
   for (const { bx, by, waiting } of waitingBadges) {
@@ -412,6 +467,6 @@ export function drawBigMap(ctx, state) {
   lx += badge(lx, 668, "★ landmark ×9", PALETTE.gold) + 14;
   lx += badge(lx, 668, "● post office", PALETTE.cream) + 14;
   lx += badge(lx, 668, "③ parcels waiting", "#ff9a8a") + 14;
-  lx += badge(lx, 668, "★ buried cache (low tide)", "#ffc845") + 14;
+  lx += badge(lx, 668, (state.upgrades.currentMap || 0) > 0 ? "★ cache — chart marks it" : "★ cache — needs chart", "#ffc845") + 14;
   badge(lx, 668, "M / ESC close", "#bfe6f2");
 }

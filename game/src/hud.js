@@ -1,5 +1,7 @@
-// HUD: title counters, parcel list, tide gauge, the three-route choice panel,
-// tutorial toasts, shop, parcel board, pause and day summary.
+// HUD: title counters, parcel list, tide gauge, the three-route choice
+// panel with honest ETAs that shorten as upgrades are fitted, the
+// before->after upgrade consequence chip at post offices, tutorial
+// toasts, shop, parcel board, pause and day summary.
 import { PALETTE, MODES, formatClock, rankForDelivered, clamp } from "./config.js";
 import { ISLANDS, nearestIsland, causewayBetween, postOfficeOf } from "./world.js";
 import {
@@ -28,9 +30,14 @@ function text(ctx, value, x, y, size, color = PALETTE.cream, align = "left", wei
 // Display ETA in honest route minutes from world distance and each mode's
 // pace (farther isle pairs read longer); sim balance untouched. Shared by
 // the full route panel and the clean-HUD pills so numbers never disagree.
-export function routeEtaClock(route) {
+export function routeEtaClock(route, upgrades = {}) {
   const pacePerMinute = { foot: 150, cart: 260, boat: 115 };
-  const minutes = route.distance / pacePerMinute[route.mode]
+  // Fitted upgrades really shorten the displayed ETA: sail, boots and
+  // wheels each buy minutes the player can see before paying.
+  const bonus = route.mode === "boat" ? 1 + 0.12 * (upgrades.bigSail || 0)
+    : route.mode === "foot" ? 1 + 0.1 * (upgrades.tideBoots || 0)
+    : 1 + 0.11 * (upgrades.cartWheels || 0);
+  const minutes = route.distance / (pacePerMinute[route.mode] * bonus)
     + (route.waitSeconds || 0) * 0.045;
   return formatClock(minutes * 60);
 }
@@ -161,7 +168,7 @@ export function drawRoutePanel(ctx, state) {
       ctx.strokeStyle = PALETTE.good; ctx.lineWidth = 2.2;
       roundRect(ctx, 24, y - 16, 536, 33, 9); ctx.stroke();
     }
-    const eta = route.ok ? routeEtaClock(route) : "—";
+    const eta = route.ok ? routeEtaClock(route, state.upgrades) : "—";
     text(ctx, `${spec.icon} ${spec.label}`, 36, y, 18, PALETTE.cream, "left", 900);
     text(ctx, `⏱ ${eta}`, 150, y, 18, isBest ? PALETTE.good : PALETTE.cream, "left", 900);
     text(ctx, riskText(route), 232, y, 15.5, route.waitSeconds > 0 || route.risk.includes("race") ? PALETTE.danger : "#bfe6f2");
@@ -365,17 +372,31 @@ export function drawCleanHud(ctx, state) {
   }
 
   if (atPost || targetId === null || targetId === undefined || fromId === targetId) {
-    const daylight = daylightAt(state.dayTime, state.dayLength);
-    chip(ctx, 640, 678,
-      `${daylight.label} · ${state.coins}c · ★ reputation ${state.reputation} · ${deliveredCount(state.parcels)}/48 delivered`,
-      23, { color: "#ffe9a8" });
+    // Upgrade consequence, before -> after, in the same frame as the
+    // price plates: what the fitted sail/chart actually changed.
+    const sail = state.upgrades.bigSail || 0;
+    const chart = state.upgrades.currentMap || 0;
+    if (sail > 0 && targetId !== null && targetId !== undefined && fromId !== targetId) {
+      const routes = estimateAllRoutes(fromId, targetId, state.tideTime, state.upgrades);
+      const boat = routes.find((r) => r.mode === "boat");
+      const before = routeEtaClock(boat, { ...state.upgrades, bigSail: 0 });
+      const after = routeEtaClock(boat, state.upgrades);
+      chip(ctx, 640, 678,
+        `⛵ SAIL Lv${sail} fitted: BOAT ${before} → ${after}${chart > 0 ? " · ★ chart marks caches" : ""} · ${state.coins}c`,
+        24, { color: "#ffe9a8", edge: "rgba(123,228,149,0.9)" });
+    } else {
+      const daylight = daylightAt(state.dayTime, state.dayLength);
+      chip(ctx, 640, 678,
+        `${daylight.label} · ${state.coins}c · ★ reputation ${state.reputation} · ${deliveredCount(state.parcels)}/48 delivered`,
+        23, { color: "#ffe9a8" });
+    }
   } else if (state.player.mode === "boat") {
     // Sailing at high tide: the choice is sail now or wait for the ebb.
     const routes = estimateAllRoutes(fromId, targetId, state.tideTime, state.upgrades);
     const boat = routes.find((r) => r.mode === "boat");
     const foot = routes.find((r) => r.mode === "foot");
     const waitMin = Math.max(1, Math.round((foot.waitSeconds || 0) * 0.045));
-    chip(ctx, 452, 678, `⛵ BOAT ${routeEtaClock(boat)} ✓`, 27,
+    chip(ctx, 452, 678, `⛵ BOAT ${routeEtaClock(boat, state.upgrades)} ✓`, 27,
       { bg: "rgba(18,84,52,0.92)", edge: "rgba(123,228,149,0.9)" });
     chip(ctx, 828, 678, `wait for ebb ~${waitMin} min`, 27,
       { bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)" });
@@ -391,7 +412,7 @@ export function drawCleanHud(ctx, state) {
       } else {
         const risky = route.closesIn !== undefined && route.closesIn < route.seconds + 60;
         chip(ctx, cx, 678,
-          `${labels[route.mode]} ${routeEtaClock(route)} ${risky ? "⚠" : "✓"}`, 27,
+          `${labels[route.mode]} ${routeEtaClock(route, state.upgrades)} ${risky ? "⚠" : "✓"}`, 27,
           risky
             ? { bg: "rgba(96,64,14,0.92)", edge: "rgba(255,200,69,0.95)", color: "#ffe9a8" }
             : { bg: "rgba(18,84,52,0.92)", edge: "rgba(123,228,149,0.9)" });

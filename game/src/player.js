@@ -1,7 +1,21 @@
-// The courier: weighted movement, sprint stamina, camera that frames distance.
+// The courier: weighted movement, sprint stamina, camera that frames
+// distance. At sea three forces fight the helm: wind in the sail, the
+// two current gyres under the hull, and the squall front shoving the
+// boat off-route; reef teeth drag an unlit hull that blunders into them.
 import { MODES, clamp, angleLerp, WORLD } from "./config.js";
-import { clampToWorld } from "./world.js";
+import { clampToWorld, reefAt } from "./world.js";
 import { terrainAllowed, terrainSpeedFactor, currentAt, windPush, maxSpeedFor } from "./vehicles.js";
+import { squallPush, lanternGlowRadius } from "./weather.js";
+
+// A reef only bites when nobody has seen it: inside the lit Storm
+// Lantern's glow (or with the Current Chart marking the channel) the
+// courier steers clear and the teeth cost nothing.
+export function reefRevealed(state, reef) {
+  if ((state.upgrades.currentMap || 0) > 0) return true;
+  const lit = state.weather.squall > 0.06;
+  return lit && (state.upgrades.lantern || 0) > 0
+    && Math.hypot(state.player.x - reef.x, state.player.y - reef.y) < lanternGlowRadius(state);
+}
 
 export function createPlayer(x, y) {
   return {
@@ -20,7 +34,12 @@ export function updatePlayer(state, input, dt) {
   else p.stamina = clamp(p.stamina + dt * 17, 0, 100);
 
   const terrainFactor = terrainSpeedFactor(p.mode, p.x, p.y, state.tideTime);
-  const maxSpeed = maxSpeedFor(p.mode, sprinting, p.stamina, state.upgrades) * terrainFactor;
+  // Reef drag: unrevealed teeth halve the hull and (via shakeIntensity)
+  // rattle fragile parcels; revealed teeth are steered around for free.
+  const reef = p.mode === "boat" ? reefAt(p.x, p.y) : null;
+  const reefDrag = reef && !reefRevealed(state, reef) ? 0.52 : 1;
+  state.onReef = reefDrag < 1;
+  const maxSpeed = maxSpeedFor(p.mode, sprinting, p.stamina, state.upgrades) * terrainFactor * reefDrag;
 
   if (axis.active) {
     p.vx += axis.x * spec.accel * dt;
@@ -29,13 +48,15 @@ export function updatePlayer(state, input, dt) {
     p.angle = angleLerp(p.angle, targetAngle, clamp(dt * (p.mode === "boat" ? 2.2 : 7), 0, 1));
   }
 
-  // The sea itself pushes: wind in the sail, current under the hull.
+  // The sea itself pushes: wind in the sail, current under the hull,
+  // and the squall front shoving the boat sideways off its route.
   if (p.mode === "boat") {
     const wind = windPush(state.wind, p.angle, state.upgrades);
     const current = currentAt(p.x, p.y);
     const currentBoost = state.upgrades.currentMap > 0 ? 1.18 : 1;
-    p.vx += (wind.x + current.x * currentBoost) * dt * 0.55;
-    p.vy += (wind.y + current.y * currentBoost) * dt * 0.55;
+    const squall = squallPush(state, p.x, p.y);
+    p.vx += (wind.x + current.x * currentBoost + squall.x) * dt * 0.55;
+    p.vy += (wind.y + current.y * currentBoost + squall.y) * dt * 0.55;
   }
 
   const friction = Math.exp(-spec.friction * dt);

@@ -1,7 +1,10 @@
 // Wind that turns, a squall front that marches across the archipelago,
 // gulls and jumping fish. The front is a place, not a timer: you can see
 // its dark edge coming, sail around it, or light the Storm Lantern and
-// punch through while fragile parcels shake in the rain.
+// punch through while fragile parcels shake in the rain. Inside the
+// front the squall PUSHES the boat sideways off its route (squallPush,
+// applied in player.js) — a bigger sail catches more push, so the
+// upgrade that speeds you up also makes the storm shove harder.
 import { clamp, WORLD } from "./config.js";
 import { makeRng } from "./rng.js";
 
@@ -10,6 +13,25 @@ import { makeRng } from "./rng.js";
 export function squallFrontIntensity(front, x, y) {
   const distance = Math.hypot(x - front.x, y - front.y);
   return clamp((1 - distance / front.radius) * 1.6, 0, 1);
+}
+
+// The shove itself: a force vector along the front's march, strongest at
+// its heart, gusting sideways. player.js adds it to the hull every frame,
+// so a boat in the squall visibly drifts off the red route line and the
+// courier must steer upwind to compensate. Big Sail amplifies the push.
+export function squallPush(state, x, y) {
+  const front = state.weather.front;
+  const intensity = squallFrontIntensity(front, x, y);
+  if (intensity <= 0.02) return { x: 0, y: 0, intensity: 0 };
+  const sailCatch = 1 + 0.16 * (state.upgrades.bigSail || 0);
+  const gust = 1 + Math.sin(state.time * 1.9 + x * 0.004) * 0.3;
+  const strength = intensity * 118 * sailCatch * gust;
+  const angle = front.angle + 0.38;   // shoves downwind, across the route
+  return {
+    x: Math.cos(angle) * strength,
+    y: Math.sin(angle) * strength,
+    intensity,
+  };
 }
 
 export function squallFrontDistance(state) {
