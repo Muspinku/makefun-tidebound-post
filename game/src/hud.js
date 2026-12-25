@@ -367,7 +367,7 @@ export function drawCleanHud(ctx, state) {
   if (carried.length > 0 && targetId !== null && targetId !== undefined) {
     const wage = carried.reduce((sum, parcel) => sum + parcel.pay, 0);
     chip(ctx, 640, 100,
-      `${carried.length} parcels → ${ISLANDS[targetId].name} · ${wage}c`, 24,
+      `${carried.length} parcels → ${ISLANDS[targetId].name} · ${wage}c · ${deliveredCount(state.parcels)}/48 delivered`, 24,
       { color: "#ffe9a8" });
   }
 
@@ -382,8 +382,8 @@ export function drawCleanHud(ctx, state) {
       const before = routeEtaClock(boat, { ...state.upgrades, bigSail: 0 });
       const after = routeEtaClock(boat, state.upgrades);
       chip(ctx, 640, 678,
-        `⛵ SAIL Lv${sail} fitted: BOAT ${before} → ${after}${chart > 0 ? " · ★ chart marks caches" : ""} · ${state.coins}c`,
-        24, { color: "#ffe9a8", edge: "rgba(123,228,149,0.9)" });
+        `⛵ SAIL Lv${sail} fitted: BOAT ${before} → ${after}${chart > 0 ? " · ★ chart marks caches" : ""} · ${deliveredCount(state.parcels)}/48 delivered · ${state.coins}c`,
+        22.5, { color: "#ffe9a8", edge: "rgba(123,228,149,0.9)" });
     } else {
       const daylight = daylightAt(state.dayTime, state.dayLength);
       chip(ctx, 640, 678,

@@ -3,7 +3,7 @@
 // causeway route against the boat arc with ETAs, forecasts when each
 // road drowns, and marks exposed caches only once the Current Chart
 // (or a dug cache's chart scrap) has revealed them.
-import { PALETTE, WORLD, formatClock } from "./config.js";
+import { PALETTE, WORLD, formatClock, clamp } from "./config.js";
 import { ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, landmarkPosition, postOfficeOf, grassTone } from "./world.js";
 import { causewaySubmergence, secondsUntilCausewayCloses } from "./tide.js";
 import { estimateAllRoutes } from "./quests.js";
@@ -366,10 +366,17 @@ function drawMapContents(ctx, state, box, detailed) {
     ctx.quadraticCurveTo(mx, my, tp.x, tp.y); ctx.stroke();
     ctx.setLineDash([]);
     const footRisky = foot.waitSeconds > 0 || (foot.closesIn !== undefined && foot.closesIn < foot.seconds + 60);
-    // one comparison plate on the boat arc: both ETAs, both verdicts
-    drawLabelPlate(ctx, mx + 150, my + 8,
-      `👢 FOOT ${foot.waitSeconds > 0 ? "drowned ✕" : eta(foot) + (footRisky ? " ⚠" : " ✓")}  vs  ⛵ BOAT ${eta(boat)} ✓`,
-      { size: 22, bg: "rgba(10,47,61,0.96)", edge: "rgba(255,209,102,0.95)" });
+    // Two stacked comparison plates in the open sea east of the arc's
+    // midpoint: both ETAs, both verdicts, and no island name or shore
+    // underneath either plate (a single wide plate covered Whalecall).
+    const plateX = clamp(mx + 292, box.x + 150, box.x + box.w - 150);
+    const plateY = clamp(my + 30, box.y + 90, box.y + box.h - 96);
+    drawLabelPlate(ctx, plateX, plateY,
+      `👢 FOOT ${foot.waitSeconds > 0 ? "drowned ✕" : eta(foot) + (footRisky ? " ⚠" : " ✓")}`,
+      { size: 21, bg: "rgba(10,47,61,0.96)", edge: "rgba(255,209,102,0.95)" });
+    drawLabelPlate(ctx, plateX, plateY + 42,
+      `vs ⛵ BOAT ${eta(boat)} ✓`,
+      { size: 21, bg: "rgba(10,47,61,0.96)", edge: "rgba(123,228,149,0.95)" });
     // drowning forecast on the roads about to go under
     let forecastShown = 0;
     for (const [causewayIndex, causeway] of CAUSEWAYS.entries()) {
@@ -378,8 +385,12 @@ function drawMapContents(ctx, state, box, detailed) {
       if (closes <= 0 || closes > 95) continue;
       const a = project(ISLANDS[causeway.a].x, ISLANDS[causeway.a].y, box);
       const b = project(ISLANDS[causeway.b].x, ISLANDS[causeway.b].y, box);
-      const labelT = causewayIndex === 4 ? 0.58 : 0.32;
-      drawLabelPlate(ctx, a.x + (b.x - a.x) * labelT, a.y + (b.y - a.y) * labelT + 34,
+      // The Posthaven-Ternwick forecast sits in the empty sea west of
+      // its road: at the default offset it covered the Posthaven name.
+      const labelT = causewayIndex === 0 ? 0.30 : causewayIndex === 4 ? 0.58 : 0.32;
+      const labelDx = causewayIndex === 4 ? -114 : 0;
+      const labelDy = causewayIndex === 0 ? -80 : causewayIndex === 4 ? -8 : 34;
+      drawLabelPlate(ctx, a.x + (b.x - a.x) * labelT + labelDx, a.y + (b.y - a.y) * labelT + labelDy,
         `🌊 drowns ${formatClock(closes)}`,
         { size: 16, bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)" });
       forecastShown++;

@@ -329,7 +329,7 @@ export function buildDecor(seedText) {
     signTargets.forEach((targetId, i) => {
       const target = ISLANDS[targetId];
       decor.signs.push({
-        x: post.x + 96 + i * 52, y: post.y + 150 + i * 10,
+        x: post.x + 78 + i * 78, y: post.y + 144 + i * 26,
         angle: Math.atan2(target.y - island.y, target.x - island.x),
         text: target.name.toUpperCase().slice(0, 9),
         island: island.id,

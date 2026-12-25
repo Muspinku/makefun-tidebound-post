@@ -326,7 +326,7 @@ export function drawPostOffice(ctx, x, y, waitingCount, time) {
     ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 1.6; ctx.stroke();
   }
   if (waitingCount > 0) {
-    drawLabelPlate(ctx, x, y - 118, `${waitingCount} parcel${waitingCount > 1 ? "s" : ""} waiting`, { size: 16, bg: "rgba(196,67,31,0.92)" });
+    drawLabelPlate(ctx, x - 34, y - 140, `${waitingCount} parcel${waitingCount > 1 ? "s" : ""} waiting`, { size: 16, bg: "rgba(196,67,31,0.92)" });
   }
 }
 
@@ -637,7 +637,7 @@ export function drawQuestBoard(ctx, x, y, lines) {
   ctx.fillText("QUEST BOARD", x, y - 53);
   ctx.font = "900 16px system-ui, sans-serif";
   ctx.fillStyle = "#17323f";
-  lines.slice(0, 3).forEach((line, i) => ctx.fillText(line, x, y - 26 + i * 19));
+  lines.slice(0, 3).forEach((line, i) => ctx.fillText(line, x, y - 30 + i * 17));
   ctx.restore();
 }
 
@@ -660,7 +660,7 @@ export function drawUpgradeStall(ctx, x, y, time, prices = []) {
     ctx.fillStyle = i % 2 ? "#fff6df" : "#4e7d8a";
     ctx.fill();
   }
-  drawLabelPlate(ctx, x, y - 72, "UPGRADES · B", { size: 17, bg: "rgba(23,63,95,0.92)", edge: "rgba(255,200,69,0.85)" });
+  drawLabelPlate(ctx, x, y - 50, "UPGRADES · B", { size: 17, bg: "rgba(23,63,95,0.92)", edge: "rgba(255,200,69,0.85)" });
   // wares on the counter, big enough to name: sail, boots, wheel,
   // lantern, chart, bag — the same six the price plates quote.
   const wares = ["⛵", "👢", "🛞", "🏮", "🗺️", "🎒"];

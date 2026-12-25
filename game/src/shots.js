@@ -129,7 +129,7 @@ export function applyShot(state, shot) {
     }
     // recipient first: face-to-face with the courier at the POST door;
     // the rest frame the plaza clear of board, stall plates and juice
-    const spots = [[-28, 92], [125, -15], [-275, 60], [-262, 118], [225, 200], [-285, -40], [-120, -160]];
+    const spots = [[-28, 92], [125, -15], [-275, 60], [-262, 118], [262, 208], [-285, -40], [-120, -160]];
     state.npcs.slice(0, 7).forEach((npc, i) => {
       npc.x = post.x + spots[i][0]; npc.y = post.y + spots[i][1];
       npc.moving = i % 2 === 0; npc.walkPhase = i * 1.3;

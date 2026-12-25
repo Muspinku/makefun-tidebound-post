@@ -161,7 +161,7 @@ function drawCauseway(ctx, state, causeway) {
   for (let i = 0; i <= stones; i++) {
     const t = i / stones;
     // The middle drowns first: submergence bites deepest mid-causeway.
-    const localDepth = submerged * (0.5 + 0.85 * Math.sin(t * Math.PI));
+    const localDepth = submerged * (0.68 + 0.72 * Math.sin(t * Math.PI));
     const x = a.x + (b.x - a.x) * t + Math.sin(i * 2.7) * 5;
     const y = a.y + (b.y - a.y) * t + Math.cos(i * 2.1) * 4;
     if (buried(x, y)) continue;
@@ -195,7 +195,7 @@ function drawCauseway(ctx, state, causeway) {
     ctx.stroke();
     // Foam crest breaking along BOTH long edges of the drowning road:
     // white water over stone, readable shrunk, no caption needed.
-    if (wet > 0.34) {
+    if (wet > 0.30) {
       const foamA = 0.55 + Math.min(wet, 1) * 0.45;
       ctx.strokeStyle = `rgba(255,255,255,${foamA})`;
       ctx.lineCap = "round";
@@ -425,19 +425,22 @@ function drawRouteLine(ctx, state) {
   ctx.save();
   ctx.lineCap = "round";
   // white casing under a thick red dashed route: reads at thumbnail size
+  // The route starts a clear gap ahead of the courier: dashes and the
+  // first arrowhead never pierce the courier or the sail beside him.
+  const startX = p.x + Math.cos(angle) * 112, startY = p.y + Math.sin(angle) * 112;
   ctx.setLineDash([30, 20]);
   ctx.lineDashOffset = -state.time * 60;
   ctx.strokeStyle = "rgba(255,246,223,0.95)";
   ctx.lineWidth = 15;
-  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(post.x, post.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(post.x, post.y); ctx.stroke();
   ctx.strokeStyle = "#e8321e";
   ctx.lineWidth = 9;
-  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(post.x, post.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(post.x, post.y); ctx.stroke();
   ctx.setLineDash([]);
   // arrowheads marching toward the destination flag
   ctx.fillStyle = "#e8321e";
   ctx.strokeStyle = "rgba(255,246,223,0.95)"; ctx.lineWidth = 3;
-  for (let d = 120; d < length - 60; d += 170) {
+  for (let d = 210; length > 420 && d < length - 60; d += 190) {
     const ax = p.x + Math.cos(angle) * d, ay = p.y + Math.sin(angle) * d;
     ctx.beginPath();
     ctx.moveTo(ax + Math.cos(angle) * 26, ay + Math.sin(angle) * 26);
