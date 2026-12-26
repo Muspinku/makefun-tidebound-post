@@ -4,8 +4,8 @@
 // road drowns, and marks exposed caches only once the Current Chart
 // (or a dug cache's chart scrap) has revealed them.
 import { PALETTE, WORLD, formatClock, clamp } from "./config.js";
-import { ISLANDS, CAUSEWAYS, LANDMARKS, islandOutline, landmarkPosition, postOfficeOf, grassTone } from "./world.js";
-import { causewaySubmergence, secondsUntilCausewayCloses } from "./tide.js";
+import { ISLANDS, CAUSEWAYS, LANDMARKS, SUNKEN_DISTRICTS, islandOutline, landmarkPosition, postOfficeOf, grassTone } from "./world.js";
+import { causewaySubmergence, secondsUntilCausewayCloses, seabedOpenAt, secondsUntilSeabedCloses, secondsUntilSeabedOpens } from "./tide.js";
 import { estimateAllRoutes } from "./quests.js";
 import { currentAt } from "./vehicles.js";
 import { roundRect, drawLabelPlate } from "./sprites.js";
@@ -188,6 +188,30 @@ function drawMapContents(ctx, state, box, detailed) {
     ctx.font = "900 19px system-ui, sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("N", 0, -54);
+    ctx.restore();
+  }
+  // The drowned city on the chart: sand-and-stone districts with a
+  // foam ring, labelled inside their own zone so no island name is
+  // ever covered. Gold = open now, ghost = under the sea.
+  for (const district of SUNKEN_DISTRICTS) {
+    const c = project(district.x, district.y, box);
+    const rx = (district.rx / WORLD.width) * box.w;
+    const ry = (district.ry / WORLD.height) * box.h;
+    const open = seabedOpenAt(state.tideTime);
+    ctx.save();
+    ctx.translate(c.x, c.y); ctx.rotate(district.rot * 0.6);
+    ctx.fillStyle = open ? "rgba(219,192,130,0.95)" : "rgba(150,160,150,0.45)";
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = open ? "rgba(255,255,255,0.95)" : "rgba(190,230,240,0.6)";
+    ctx.lineWidth = detailed ? 4 : 2;
+    ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.ellipse(0, 0, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // tower ticks: a skyline, not a sandbar
+    ctx.fillStyle = open ? "#6e6250" : "rgba(110,98,80,0.7)";
+    for (const [tx, th] of [[-0.45, 20], [0.05, 28], [0.48, 16]]) {
+      ctx.fillRect(tx * rx - 4, -th * (detailed ? 1 : 0.5), 8, th * (detailed ? 1 : 0.5));
+    }
     ctx.restore();
   }
   // causeways: thick gold when dry, thick dashed cyan when drowned —
@@ -405,6 +429,16 @@ function drawMapContents(ctx, state, box, detailed) {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(waiting), bx, by + 1);
   }
+  if (detailed) {
+    // district labels last, offset into open water inside each zone
+    const labelOffsets = [[-16, 28], [26, 34], [-86, -16]];
+    SUNKEN_DISTRICTS.forEach((district, i) => {
+      const c = project(district.x, district.y, box);
+      drawLabelPlate(ctx, c.x + labelOffsets[i][0], c.y + labelOffsets[i][1],
+        `🏛 ${district.name} · 12 caches`,
+        { size: 15.5, bg: "rgba(84,66,32,0.96)", edge: "rgba(255,209,102,0.95)" });
+    });
+  }
   // boat + cart markers, then the courier arrow on top
   const boat = project(state.boat.x, state.boat.y, box);
   ctx.font = `${detailed ? 20 : 14}px system-ui, sans-serif`;
@@ -452,7 +486,7 @@ export function drawBigMap(ctx, state) {
   ctx.fillStyle = PALETTE.cream;
   ctx.font = "900 34px system-ui, sans-serif";
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  ctx.fillText("⚓ TIDEBOUND POST — the twelve isles", box.x, 50);
+  ctx.fillText("⚓ TIDEBOUND POST — 12 isles + the drowned city", box.x, 50);
   ctx.textAlign = "right";
   ctx.font = "900 21px system-ui, sans-serif";
   ctx.fillStyle = PALETTE.gold;
@@ -478,6 +512,8 @@ export function drawBigMap(ctx, state) {
   lx += badge(lx, 668, "★ landmark ×9", PALETTE.gold) + 14;
   lx += badge(lx, 668, "● post office", PALETTE.cream) + 14;
   lx += badge(lx, 668, "③ parcels waiting", "#ff9a8a") + 14;
-  lx += badge(lx, 668, (state.upgrades.currentMap || 0) > 0 ? "★ cache — chart marks it" : "★ cache — needs chart", "#ffc845") + 14;
+  lx += badge(lx, 668, seabedOpenAt(state.tideTime)
+    ? `🏛 drowned city OPEN ${formatClock(secondsUntilSeabedCloses(state.tideTime))} · 36 caches`
+    : `🏛 drowned city opens ${formatClock(secondsUntilSeabedOpens(state.tideTime))} · 36 caches`, "#ffd166") + 14;
   badge(lx, 668, "M / ESC close", "#bfe6f2");
 }

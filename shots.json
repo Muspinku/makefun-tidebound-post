@@ -1,18 +1,6 @@
 [
-  {
-    "name": "1-cover.jpg",
-    "query": "?shot=cover&seed=tidebound"
-  },
-  {
-    "name": "2-sail.jpg",
-    "query": "?shot=sail&seed=tidebound"
-  },
-  {
-    "name": "3-village.jpg",
-    "query": "?shot=village&seed=tidebound"
-  },
-  {
-    "name": "4-map.jpg",
-    "query": "?shot=map&seed=tidebound"
-  }
+  { "name": "1-cover.jpg", "query": "?shot=cover&seed=tidebound" },
+  { "name": "2-ruins.jpg", "query": "?shot=ruins&seed=tidebound" },
+  { "name": "3-village.jpg", "query": "?shot=village&seed=tidebound" },
+  { "name": "4-map.jpg", "query": "?shot=map&seed=tidebound" }
 ]

@@ -7,6 +7,7 @@ export const PARCELS_PER_DAY = 48;
 export const ISLAND_COUNT = 12;
 export const LANDMARK_COUNT = 9;
 export const UPGRADE_COUNT = 6;
+export const SUNKEN_CACHE_TOTAL = 36; // 3 drowned districts x 12
 
 export const MODES = {
   foot: {

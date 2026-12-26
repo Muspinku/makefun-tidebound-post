@@ -2,12 +2,20 @@
 // squall front push the sail, why fragile parcels fear a fast cart on
 // wet stone, and why unrevealed reef teeth rattle the hull.
 import { MODES, clamp, dist } from "./config.js";
-import { terrainAt, causewayAt, distanceToShore } from "./world.js";
-import { causewayPassable, causewaySubmergence } from "./tide.js";
+import { terrainAt, causewayAt, distanceToShore, sunkenDistrictAt } from "./world.js";
+import { causewayPassable, causewaySubmergence, seabedOpenAt } from "./tide.js";
 import { speedMultiplier } from "./economy.js";
 
 export function terrainAllowed(mode, x, y, tideSeconds, upgrades = {}) {
   const terrain = terrainAt(x, y);
+  // The drowned city: open seabed is foot country. Carts bog in ruin
+  // mud, boats ground on exposed streets; once the sea returns the
+  // district is ordinary sailing water again and feet must leave.
+  if (sunkenDistrictAt(x, y) && terrain !== "land" && terrain !== "sand"
+      && terrain !== "causeway") {
+    if (seabedOpenAt(tideSeconds)) return mode === "foot";
+    return mode === "boat";
+  }
   if (mode === "boat") return terrain === "deep" || terrain === "shallow";
   if (terrain === "land" || terrain === "sand") return true;
   if (terrain === "causeway") {
@@ -24,6 +32,8 @@ export function terrainAllowed(mode, x, y, tideSeconds, upgrades = {}) {
 
 export function terrainSpeedFactor(mode, x, y, tideSeconds) {
   const terrain = terrainAt(x, y);
+  // Wet ruin streets: sure footing, slower than dry stone.
+  if (mode === "foot" && sunkenDistrictAt(x, y) && seabedOpenAt(tideSeconds)) return 0.8;
   if (mode === "foot" && terrain === "shallow") return 0.55;
   if (mode === "foot" && terrain === "sand") return 0.82;
   if (mode === "cart" && terrain === "sand") return 0.62;

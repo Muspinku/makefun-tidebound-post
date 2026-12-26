@@ -11,6 +11,8 @@ export function saveGame(state) {
       bestDelivered: state.bestDelivered || 0,
       discovered: [...state.discovered],
       cacheCycles: state.caches ? state.caches.map((c) => c.collectedCycle) : [],
+      sunkenFound: state.sunkenFound || 0,
+      ruinChart: state.ruinChart || false,
       muted: state.audio.muted,
     }));
   } catch { /* private mode: play on without saving */ }

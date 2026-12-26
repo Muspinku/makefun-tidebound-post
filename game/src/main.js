@@ -1,12 +1,13 @@
 // TIDEBOUND POST — game loop and rules glue.
-// 16 roads drown twice a day: 48 parcels, 12 isles, 9 landmarks, foot,
-// boat and cart. Deliver all 48 before the daylight runs out.
+// When the sea leaves, a drowned city opens: 12 isles, 16 roads,
+// 36 sunken caches. Deliver all 48 parcels before daylight runs out.
 // Interlocked systems: tide submergence closes causeways mode by mode;
 // wind + current gyres + squall-front push fight the helm (big sail
 // catches more push); reef teeth drag an unlit hull while the Storm
 // Lantern reveals reefs and drowned caches; the Current Chart marks
 // currents and exposed caches on the map; buried caches pay coins and
-// mark the next cache; six upgrades change speed, capacity, view and
+// mark the next cache; sunken caches in the drowned city pay bigger
+// and chart all three districts; six upgrades change speed, capacity, view and
 // information; fragile parcels shake on wet stone, in squalls, on reefs.
 import { DAY_SECONDS, TUTORIAL_STEPS, MODES, dist, clamp } from "./config.js";
 import {
@@ -27,6 +28,8 @@ import { drawHud, drawShop, drawShopFooter, drawParcelBoard, drawPause, drawDayS
 import { drawBigMap } from "./minimap.js";
 import { applyShot } from "./shots.js";
 import { tideCacheSites, collectTideCache, resetTideCaches, applyTideCacheCycles } from "./buried-cache.js";
+import { sunkenCacheSites, collectSunkenCache, resetSunkenCaches } from "./sunken-city.js";
+import { seabedOpenAt, secondsUntilSeabedCloses, secondsUntilSeabedOpens } from "./tide.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -57,6 +60,8 @@ const state = {
   birds: weatherKit.birds, fish: weatherKit.fish, fishTimer: weatherKit.fishTimer,
   particles: [], toasts: [], trail: [], trailTimer: 0,
   caches: tideCacheSites(), revealedCacheId: null, onReef: false,
+  sunkenCaches: sunkenCacheSites(), sunkenFound: saved?.sunkenFound || 0,
+  ruinChart: saved?.ruinChart || false, minimalHud: false, shotPill: null,
   cleanHud: false,
   discovered: new Set(saved?.discovered || []),
   bestDelivered: saved?.bestDelivered || 0,
@@ -100,6 +105,15 @@ function checkTideCache() {
   state.audio.coin();
   state.toast(`★ Buried cache dug up! +${cache.coins}c — chart scrap marks the next cache ★`);
   burst(cache.x, cache.y - 24, "#ffc845", 26, `+${cache.coins}c ★`, 34);
+  saveGame(state);
+}
+
+function checkSunkenCache() {
+  const cache = collectSunkenCache(state);
+  if (!cache) return;
+  state.audio.coin();
+  state.toast(`★ Sunken cache ${state.sunkenFound}/36! +${cache.coins}c — the drowned districts are charted ★`);
+  burst(cache.x, cache.y - 30, "#ffc845", 30, `+${cache.coins}c ★ ${state.sunkenFound}/36`, 36);
   saveGame(state);
 }
 
@@ -329,6 +343,7 @@ function nextDay() {
   state.dayTime = 0;
   state.tideTime = 18;
   resetTideCaches(state.caches);
+  resetSunkenCaches(state.sunkenCaches);
   state.parcels = generateParcels(seed + ":day" + state.day);
   state.summary = null;
   state.player.mode = "foot";
@@ -419,6 +434,7 @@ function frame(now) {
     checkIslandArrival();
     checkCausewayCrossing();
     checkTideCache();
+    checkSunkenCache();
     // fragile shake, once a second
     state.shakeTimer -= dt;
     if (state.shakeTimer <= 0) {

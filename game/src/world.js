@@ -48,19 +48,22 @@ export const LANDMARKS = [
 // One terrain signature per isle: the renderer paints it inside the shore
 // (white salt pans, dark kelp, grey wreck rock, pink shell sand, wheat...)
 // and the big map uses the same tone, so scope reads at every zoom.
+// Base tones are deliberately far apart in hue/value: shrunk to a
+// contact-sheet cell, white salt, dark kelp, rust wreck, pink shell
+// and grey stone must still read as five different countries.
 export const ISLAND_TERRAIN = [
-  { tone: "#58a85c", signature: "plaza" },      // Posthaven
-  { tone: "#5d9e6a", signature: "rocky" },      // Gullrock
-  { tone: "#6fae5e", signature: "salt-pans" },  // Brinewick
-  { tone: "#3f8f52", signature: "kelp" },       // Kelpford
-  { tone: "#63ad55", signature: "market" },     // Saltmere
-  { tone: "#7fae4e", signature: "wheat" },      // Ternwick
-  { tone: "#6db37a", signature: "shell-sand" }, // Shellhaven
-  { tone: "#55a06e", signature: "stone-plaza" },// Bellreach
-  { tone: "#5f9e63", signature: "wreck-rock" }, // Wreckshore
-  { tone: "#4f9e63", signature: "grey-rock" },  // Stonewick
-  { tone: "#4aa88a", signature: "lagoon" },     // Whalecall
-  { tone: "#5da85f", signature: "lanterns" },   // Archfall
+  { tone: "#58a85c", signature: "plaza" },      // Posthaven green
+  { tone: "#7d9b76", signature: "rocky" },      // Gullrock sage rock
+  { tone: "#e3d9a4", signature: "salt-pans" },  // Brinewick white salt
+  { tone: "#1f6b3a", signature: "kelp" },       // Kelpford dark kelp
+  { tone: "#d9a441", signature: "market" },     // Saltmere amber market
+  { tone: "#c9a84c", signature: "wheat" },       // Ternwick wheat gold
+  { tone: "#f2b8c6", signature: "shell-sand" }, // Shellhaven pink shell
+  { tone: "#8a7f9e", signature: "stone-plaza" },// Bellreach violet stone
+  { tone: "#9c5a3c", signature: "wreck-rock" }, // Wreckshore rust brown
+  { tone: "#7c8794", signature: "grey-rock" },  // Stonewick grey stone
+  { tone: "#2e9e8f", signature: "lagoon" },     // Whalecall teal lagoon
+  { tone: "#4a7a9e", signature: "lanterns" },   // Archfall dusk blue
 ];
 const GRASS_TONES = ISLAND_TERRAIN.map((t) => t.tone);
 
@@ -226,6 +229,69 @@ export function landDistance(fromId, toId) {
     total += causewayLength(causewayBetween(path[i], path[i + 1])) * 0.82;
   }
   return total;
+}
+
+// THE DROWNED CITY: three sunken districts on the seabed between the
+// isles. At extreme low water the sea leaves and the districts stand
+// open — broken towers, a gate, market columns, roofless houses and
+// 36 sunken caches (12 per district) that only a courier on foot can
+// reach before the returning tide closes the window. This is the
+// third state of the world: dry road (cart), drowned road (boat),
+// open seabed (foot + ruins).
+export const SUNKEN_DISTRICTS = [
+  { id: 0, name: "Drowned Market", x: 1040, y: 1540, rx: 380, ry: 250, rot: -0.35 },
+  { id: 1, name: "Sunken Bell Quarter", x: 2180, y: 1180, rx: 360, ry: 240, rot: 0.30 },
+  { id: 2, name: "Drowned Shell Court", x: 1640, y: 560, rx: 340, ry: 220, rot: -0.18 },
+];
+export const SUNKEN_CACHE_COUNT = 36;
+
+// Ruin structures per district: kind + offset from district centre.
+// Towers and the gate are the skyline; market columns and roofless
+// houses are the street the courier walks.
+const RUIN_LAYOUT = [
+  ["tower", -210, -90, 210], ["tower", 190, -120, 165], ["gate", 0, -30, 120],
+  ["market", -120, 60, 70], ["market", 130, 80, 70],
+  ["house", -260, 70, 64], ["house", -60, 130, 58], ["house", 250, 30, 66],
+  ["house", 60, -150, 56], ["columns", -170, -160, 84], ["columns", 280, -60, 78],
+  ["tower", 20, 170, 130],
+];
+export const SUNKEN_STRUCTURES = SUNKEN_DISTRICTS.flatMap((district) =>
+  RUIN_LAYOUT.map(([kind, dx, dy, h], i) => {
+    const flip = district.id % 2 === 0 ? 1 : -1;
+    const cos = Math.cos(district.rot), sin = Math.sin(district.rot);
+    const ox = dx * flip, oy = dy;
+    return {
+      kind, district: district.id, h,
+      x: district.x + ox * cos - oy * sin,
+      y: district.y + ox * sin + oy * cos,
+      seed: district.id * 12 + i,
+    };
+  }));
+
+// 36 sunken caches: a 4x3 scatter inside each district, deterministic
+// offsets so the map, the renderer and the collector agree exactly.
+export const SUNKEN_CACHE_SITES = SUNKEN_DISTRICTS.flatMap((district) =>
+  Array.from({ length: 12 }, (_, i) => {
+    const col = i % 4, row = Math.floor(i / 4);
+    const dx = (col - 1.5) * district.rx * 0.42 + ((i * 53) % 61) - 30;
+    const dy = (row - 1) * district.ry * 0.52 + ((i * 37) % 47) - 23;
+    const cos = Math.cos(district.rot), sin = Math.sin(district.rot);
+    return {
+      id: district.id * 12 + i, district: district.id,
+      x: district.x + dx * cos - dy * sin,
+      y: district.y + dx * sin + dy * cos,
+      coins: 24 + ((district.id * 12 + i) * 7) % 25,
+    };
+  }));
+
+export function sunkenDistrictAt(x, y) {
+  for (const d of SUNKEN_DISTRICTS) {
+    const cos = Math.cos(-d.rot), sin = Math.sin(-d.rot);
+    const dx = x - d.x, dy = y - d.y;
+    const lx = dx * cos - dy * sin, ly = dx * sin + dy * cos;
+    if ((lx / d.rx) ** 2 + (ly / d.ry) ** 2 <= 1) return d;
+  }
+  return null;
 }
 
 // Decoration is seeded per island: trees, houses, rocks, lamps, market stalls.

@@ -1,4 +1,4 @@
-// The tide: a 240-second cycle that erases the stone roads twice a day.
+// The tide: a 240-second cycle — roads drown, then the sea leaves.
 // Pure math, no DOM — the simulation imports this to prove route balance.
 import { TIDE_PERIOD_SECONDS, clamp } from "./config.js";
 import { CAUSEWAYS } from "./world.js";
@@ -73,6 +73,32 @@ export function nextClosingCauseway(timeSeconds, mode = "cart") {
     }
   }
   return best;
+}
+
+// Extreme low water: below this level the sea has left the seabed
+// and the drowned city stands open (foot only). The window is the
+// third state of the tide — dry road, drowned road, open ruins.
+export const SEABED_LEVEL = -0.72;
+export function seabedOpenAt(timeSeconds) {
+  return tideLevelAt(timeSeconds) < SEABED_LEVEL;
+}
+// 0 = deep under, 1 = fully exposed wet sand and stone streets.
+export function seabedExposure(timeSeconds) {
+  return clamp((-0.25 - tideLevelAt(timeSeconds)) / 0.6, 0, 1);
+}
+export function secondsUntilSeabedCloses(timeSeconds) {
+  if (!seabedOpenAt(timeSeconds)) return 0;
+  for (let dt = 1; dt <= TIDE_PERIOD_SECONDS; dt++) {
+    if (!seabedOpenAt(timeSeconds + dt)) return dt;
+  }
+  return Infinity;
+}
+export function secondsUntilSeabedOpens(timeSeconds) {
+  if (seabedOpenAt(timeSeconds)) return 0;
+  for (let dt = 1; dt <= TIDE_PERIOD_SECONDS; dt++) {
+    if (seabedOpenAt(timeSeconds + dt)) return dt;
+  }
+  return Infinity;
 }
 
 // Daylight drifts morning -> noon -> golden evening, never pitch dark.

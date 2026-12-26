@@ -95,10 +95,10 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function drawCourier(ctx, p, carriedCount, time, heroScale = 2.35) {
-  // 2.35x hero scale on foot: the courier and the parcel pack ARE the
-  // cover — a shrunken contact sheet must read person + cargo in one
-  // glance. Aboard boat or cart the vehicle carries the silhouette.
+export function drawCourier(ctx, p, carriedCount, time, heroScale = 1.45) {
+  // 1.45x on foot (cut ~40% for the reserve): the world and its
+  // landmarks carry the cover now, the courier reads by red coat +
+  // parcel pack against stone, sand and foam.
   ctx.save();
   ctx.translate(p.x, p.y + 20); ctx.scale(heroScale, heroScale); ctx.translate(-p.x, -(p.y + 20));
   const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.2 : Math.sin(time * 2) * 0.8;
@@ -148,7 +148,7 @@ export function drawCourier(ctx, p, carriedCount, time, heroScale = 2.35) {
 
 export function drawNpc(ctx, npc) {
   ctx.save();
-  ctx.translate(npc.x, npc.y + 15); ctx.scale(1.9, 1.9); ctx.translate(-npc.x, -(npc.y + 15));
+  ctx.translate(npc.x, npc.y + 15); ctx.scale(1.35, 1.35); ctx.translate(-npc.x, -(npc.y + 15));
   const bob = npc.moving ? Math.abs(Math.sin(npc.walkPhase)) * 2.4 : 0;
   drawShadow(ctx, npc.x, npc.y + 15, 13, 5);
   ctx.strokeStyle = "#3b4a56"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
@@ -671,7 +671,14 @@ export function drawUpgradeStall(ctx, x, y, time, prices = []) {
     const bob = Math.sin(time * 2.2 + i * 1.4) * 1.6;
     ctx.fillText(icon, wx, y + 21 + bob);
   });
-  // next-level price plates over the awning: the shop ladder, in-world
+  // next-level price plates over the awning: the shop ladder, in-world.
+  // Minimal frames quote only sail + chart: one plate, half the noise.
+  if (prices.length === 2) {
+    const tag2 = (v) => (v === null ? "MAX" : `${v}c`);
+    drawLabelPlate(ctx, x, y - 96,
+      `SAIL ${tag2(prices[0])} · CHART ${tag2(prices[1])}`,
+      { size: 19, bg: "rgba(23,63,95,0.94)", edge: "rgba(255,200,69,0.9)" });
+  }
   if (prices.length === 6) {
     const tag = (v) => (v === null ? "MAX" : `${v}c`);
     // three narrow plates: prices readable, never reaching the minimap

@@ -1,16 +1,19 @@
-# TIDEBOUND POST — 16 roads drown twice a day: 48 parcels, 12 isles, 9 landmarks
+# TIDEBOUND POST — when the sea leaves, a drowned city opens: 12 isles, 16 roads, 36 sunken caches
 
 [![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/Muspinku/makefun-tidebound-post/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/Muspinku/makefun-tidebound-post/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**16 drowning roads · 48 parcels · 12 isles · 9 landmarks · foot, boat and cart.**
+**12 isles · 16 drowning roads · 36 sunken caches · 48 parcels · 9 landmarks.**
 
 An open-world mail-courier game. Stone causeways link twelve named isles —
-but the tide rises and drowns the roads twice a day. Every delivery is a
-route decision: race the cart over wet stone before it vanishes under foam,
-wade the shallows on foot, or rig the sail and let wind and current carry
-you the slow, sure way. Deliver all **48 parcels** before the daylight runs
+but the tide rises and drowns the roads. And at extreme low water the sea
+leaves altogether: three districts of a **drowned city** stand open on the
+seabed — broken towers, a gate, market columns, roofless houses and
+**36 sunken caches** — for one short window, on foot only, before the
+returning tide closes them. Every delivery is a route decision: race the
+cart over dry stone, sail the drowned roads, or spend the low-water window
+looting the ruins. Deliver all **48 parcels** before the daylight runs
 out and become **Postmaster of the Twelve Isles**.
 
 ## How to play
@@ -50,6 +53,14 @@ sounded in code.
 - **6 upgrades** — big sail, tide boots, iron cart wheels, storm lantern,
   current chart, postmaster bag; each changes speed, capacity, view or
   information, with rising prices.
+- **The drowned city (36 sunken caches)** — when the tide falls past
+  extreme low water, three sunken districts (Drowned Market, Sunken Bell
+  Quarter, Drowned Shell Court) emerge on the seabed for a ~59-second
+  window with a visible countdown. Foot only: carts bog in ruin mud, boats
+  ground on exposed streets. Each district holds 12 caches paying 24–48c
+  into the upgrade economy; the first cache's chart scrap marks all three
+  districts on the map. The tide now has three visible states — dry road,
+  drowned road, open seabed.
 - **Buried tide caches** — a treasure chest beside every causeway, exposed
   only while the wash over its stretch of road is shallow. Read the gauge,
   take the drowning road on foot, dig before the sea takes it back; the

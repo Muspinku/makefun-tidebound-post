@@ -58,7 +58,7 @@ function chip(ctx, cx, cy, label, size, options = {}) {
 export function drawTopBar(ctx, state) {
   panel(ctx, 12, 10, 1256, 56);
   text(ctx, "⚓ TIDEBOUND POST", 28, 38, 27, PALETTE.cream, "left", 900);
-  text(ctx, "the tide erases the road twice a day", 318, 38, 16, "#bfe6f2", "left", 700);
+  text(ctx, "when the sea leaves, a drowned city opens", 318, 38, 16, "#bfe6f2", "left", 700);
   const delivered = deliveredCount(state.parcels);
   const counters = [
     [`12 ISLES`, 724], [`${delivered}/48 PARCELS`, 838],
@@ -317,7 +317,21 @@ export function drawDaySummary(ctx, state) {
 // top, a compact tide gauge and small minimap in the corners, and the
 // three route pills along the bottom — tide -> mode -> deadline -> wage
 // readable in one glance, with the archipelago filling the frame.
+// Minimal HUD: one consequence headline + one decision pill, nothing
+// else. The world carries the frame; text only prices the choice.
+export function drawMinimalHud(ctx, state) {
+  if (state.objective) {
+    chip(ctx, 640, 46, state.objective, 32,
+      { color: "#ffd166", edge: "rgba(255,200,69,0.95)", bg: "rgba(10,47,61,0.92)" });
+  }
+  if (state.shotPill) {
+    chip(ctx, 640, 676, state.shotPill, 26,
+      { color: "#ffe9a8", edge: "rgba(123,228,149,0.95)", bg: "rgba(10,47,61,0.92)" });
+  }
+}
+
 export function drawCleanHud(ctx, state) {
+  if (state.minimalHud) { drawMinimalHud(ctx, state); return; }
   const carried = carriedParcels(state.parcels);
   const targetId = state.targetIsland;
   const fromId = state.routeFromId ?? nearestIsland(state.player.x, state.player.y).id;
