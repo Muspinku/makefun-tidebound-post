@@ -12,7 +12,7 @@ export { SUNKEN_DISTRICTS };
 export const SUNKEN_CACHE_TOTAL = SUNKEN_CACHE_SITES.length; // 36
 
 export function sunkenCacheSites() {
-  return SUNKEN_CACHE_SITES.map((site) => ({ ...site, collectedCycle: -1 }));
+  return SUNKEN_CACHE_SITES.map((site) => ({ ...site, collectedCycle: -1, everFound: false }));
 }
 
 export function sunkenCacheAvailable(cache, tideSeconds) {
@@ -25,9 +25,10 @@ export function exposedSunkenCacheCount(state) {
     .filter((cache) => sunkenCacheAvailable(cache, state.tideTime)).length;
 }
 
-// Walking over a sunken cache in the open window loots it: coins now,
-// reputation, the running 36-counter, and the ruin chart that marks
-// every drowned district for the rest of the run.
+// Walking over a sunken cache in the open window loots it. The counter
+// counts UNIQUE caches and caps at 36/36 forever: a later cycle may
+// re-loot a known cache for half coins, but it never inflates the
+// counter or reputation again — 36/36 means all 36, honestly.
 export function collectSunkenCache(state) {
   if (state.player.mode !== "foot") return null;
   if (!seabedOpenAt(state.tideTime)) return null;
@@ -35,9 +36,15 @@ export function collectSunkenCache(state) {
     if (!sunkenCacheAvailable(cache, state.tideTime)) continue;
     if (dist(state.player.x, state.player.y, cache.x, cache.y) > 54) continue;
     cache.collectedCycle = Math.floor(state.tideTime / 240);
-    state.coins += cache.coins;
-    state.reputation += 2;
-    state.sunkenFound = (state.sunkenFound || 0) + 1;
+    const firstFind = !cache.everFound;
+    cache.everFound = true;
+    cache.firstFind = firstFind;
+    cache.payout = firstFind ? cache.coins : Math.ceil(cache.coins / 2);
+    state.coins += cache.payout;
+    if (firstFind) {
+      state.reputation += 2;
+      state.sunkenFound = Math.min(SUNKEN_CACHE_TOTAL, (state.sunkenFound || 0) + 1);
+    }
     state.ruinChart = true;
     return cache;
   }

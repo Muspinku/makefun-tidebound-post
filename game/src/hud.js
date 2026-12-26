@@ -7,6 +7,7 @@ import { ISLANDS, nearestIsland, causewayBetween, postOfficeOf } from "./world.j
 import {
   tideLevelAt, tidePhaseAt, nextClosingCauseway, openCausewayCount,
   daylightAt, tideAdvice, secondsUntilCausewayCloses,
+  seabedOpenAt, secondsUntilSeabedCloses, secondsUntilSeabedOpens,
 } from "./tide.js";
 import { carriedParcels, deliveredCount, estimateAllRoutes } from "./quests.js";
 import { UPGRADES, upgradePrice, capacityFor, shopAdvice, upgradeProgress } from "./economy.js";
@@ -122,7 +123,17 @@ export function drawTideGauge(ctx, state, x, y) {
   const open = openCausewayCount(state.tideTime, "cart");
   text(ctx, `═ ${open}/16 causeways open to carts`, x + 16, y + 104, 16.5, PALETTE.cream, "left", 800);
   const closing = nextClosingCauseway(state.tideTime, "cart");
-  if (closing && closing.inSeconds < 95) {
+  if (seabedOpenAt(state.tideTime)) {
+    // The window the player is standing in, priced in seconds — the
+    // countdown lives in normal play, not only in staged headlines.
+    const left = secondsUntilSeabedCloses(state.tideTime);
+    const blink = left > 15 || Math.sin(state.time * 7) > -0.2;
+    text(ctx, `🏛 CITY OPEN · sea back ${formatClock(left)} · ${state.sunkenFound || 0}/36`,
+      x + 16, y + 128, 15.5, blink ? PALETTE.gold : PALETTE.danger, "left", 900);
+  } else if (secondsUntilSeabedOpens(state.tideTime) <= 30) {
+    text(ctx, `🏛 sea leaves in ${secondsUntilSeabedOpens(state.tideTime)}s — foot only`,
+      x + 16, y + 128, 15, "#7df0ff", "left", 900);
+  } else if (closing && closing.inSeconds < 95) {
     const a = ISLANDS[closing.causeway.a].name, b = ISLANDS[closing.causeway.b].name;
     const blink = Math.sin(state.time * 6) > -0.2;
     text(ctx, `⚠ ${a} road drowns in ${formatClock(closing.inSeconds)}!`,
@@ -193,24 +204,28 @@ export function drawStatusCluster(ctx, state) {
   text(ctx, `☀ ${daylight.label} · ${formatClock(state.dayLength - state.dayTime)} of daylight left`, 606, 652, 16.5);
   if (state.weather.raining) text(ctx, "SQUALL!", 962, 652, 17, PALETTE.danger, "right", 900);
 
-  text(ctx, "WASD move · SHIFT sprint · E board/post · M map · TAB parcels · B shop", 606, 684, 15, "#bfe6f2");
+  text(ctx, "WASD move · SHIFT sprint · E post · M map · B shop", 606, 684, 14.5, "#bfe6f2");
   drawCompass(ctx, state, 444, 126);
 }
 
 export function drawObjective(ctx, state) {
   if (!state.objective) return;
-  const width = Math.min(760, 40 + state.objective.length * 10.4);
+  ctx.font = "900 17px system-ui, sans-serif";
+  const width = Math.min(600, ctx.measureText("🎯 " + state.objective).width + 44);
   panel(ctx, 640 - width / 2, 76, width, 42);
-  text(ctx, "🎯 " + state.objective, 640, 97, 18.5, PALETTE.cream, "center", 900);
+  text(ctx, "🎯 " + state.objective, 640, 97, 17, PALETTE.cream, "center", 900);
 }
 
 export function drawToasts(ctx, state) {
+  // Left column under the parcel panel: tutorial toasts never cover the
+  // quest board or the courier in the middle of the frame.
   state.toasts.slice(-3).forEach((toast, i) => {
     const alpha = clamp(toast.life, 0, 1);
     ctx.globalAlpha = alpha;
-    const width = 36 + toast.message.length * 9.6;
-    panel(ctx, 640 - width / 2, 128 + i * 46, width, 40);
-    text(ctx, toast.message, 640, 148 + i * 46, 17.5, PALETTE.cream, "center", 800);
+    ctx.font = "800 15.5px system-ui, sans-serif";
+    const width = Math.min(560, ctx.measureText(toast.message).width + 36);
+    panel(ctx, 12, 266 + i * 46, width, 40);
+    text(ctx, toast.message, 12 + width / 2, 286 + i * 46, 15.5, PALETTE.cream, "center", 800);
     ctx.globalAlpha = 1;
   });
 }
@@ -378,6 +393,12 @@ export function drawCleanHud(ctx, state) {
   if (objective) {
     chip(ctx, 640, 44, objective, 31, { color: objectiveColor, edge: "rgba(255,200,69,0.85)" });
   }
+  if (seabedOpenAt(state.tideTime)) {
+    const left = secondsUntilSeabedCloses(state.tideTime);
+    chip(ctx, 640, 156,
+      `🏛 drowned city OPEN · sea returns ${formatClock(left)} · ${state.sunkenFound || 0}/36 caches`,
+      22, { color: left <= 15 ? "#ffc9c0" : "#ffd166", edge: "rgba(255,200,69,0.9)" });
+  }
   if (carried.length > 0 && targetId !== null && targetId !== undefined) {
     const wage = carried.reduce((sum, parcel) => sum + parcel.pay, 0);
     chip(ctx, 640, 100,
@@ -449,6 +470,10 @@ export function drawHud(ctx, state) {
   drawStatusCluster(ctx, state);
   drawObjective(ctx, state);
   drawToasts(ctx, state);
+  if (state.escapeLabel) {
+    chip(ctx, 640, 432, state.escapeLabel, 21,
+      { color: "#ffc9c0", bg: "rgba(90,40,32,0.92)", edge: "rgba(255,107,87,0.9)" });
+  }
   if (state.nearbyHint) {
     const width = 44 + state.nearbyHint.length * 10;
     panel(ctx, 640 - width / 2, 478, width, 44);

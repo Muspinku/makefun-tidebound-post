@@ -30,6 +30,28 @@ export function terrainAllowed(mode, x, y, tideSeconds, upgrades = {}) {
   return false;
 }
 
+// Escape, never a freeze: when the phase flips under you — sea returns
+// over a courier in the ruins, or leaves a boat grounded on the streets
+// — entry rules still bar the district, but the trapped courier may
+// swim-wade out (boat: pole off the mud) at escape speed. Swimming is
+// shoreward only, so the escape can never become a cross-sea shortcut.
+export function escapeState(mode, x, y, tideSeconds, upgrades = {}) {
+  if (terrainAllowed(mode, x, y, tideSeconds, upgrades)) return null;
+  if (mode === "boat") return { factor: 0.32, label: "⛵ grounded on the ruins — pole off slow!" };
+  if (mode === "cart") return { factor: 0.3, label: "🛒 wheels in ruin mud — haul out slow!" };
+  return { factor: 0.34, label: "🌊 sea returned — swim-wade to shore!" };
+}
+
+export function escapeMoveAllowed(mode, fromX, fromY, toX, toY, tideSeconds, upgrades = {}) {
+  if (terrainAllowed(mode, toX, toY, tideSeconds, upgrades)) return true;
+  if (sunkenDistrictAt(fromX, fromY) || sunkenDistrictAt(toX, toY)) return true;
+  if (mode === "foot") {
+    // Open-water swim only toward the nearest shore, never across it.
+    return distanceToShore(toX, toY) <= distanceToShore(fromX, fromY) + 1;
+  }
+  return false;
+}
+
 export function terrainSpeedFactor(mode, x, y, tideSeconds) {
   const terrain = terrainAt(x, y);
   // Wet ruin streets: sure footing, slower than dry stone.

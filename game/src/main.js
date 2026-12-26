@@ -60,7 +60,7 @@ const state = {
   birds: weatherKit.birds, fish: weatherKit.fish, fishTimer: weatherKit.fishTimer,
   particles: [], toasts: [], trail: [], trailTimer: 0,
   caches: tideCacheSites(), revealedCacheId: null, onReef: false,
-  sunkenCaches: sunkenCacheSites(), sunkenFound: saved?.sunkenFound || 0,
+  sunkenCaches: sunkenCacheSites(), sunkenFound: Math.min(36, saved?.sunkenFound || 0),
   ruinChart: saved?.ruinChart || false, minimalHud: false, shotPill: null,
   cleanHud: false,
   discovered: new Set(saved?.discovered || []),
@@ -80,6 +80,10 @@ state.toast = (message) => {
   if (state.toasts.length > 4) state.toasts.shift();
 };
 applyTideCacheCycles(state.caches, saved?.cacheCycles);
+for (const id of saved?.sunkenEverFound || []) {
+  const known = state.sunkenCaches.find((c) => c.id === id);
+  if (known) known.everFound = true;
+}
 if (saved?.muted) state.audio.toggleMute();
 applyShot(state, shot);
 
@@ -112,8 +116,10 @@ function checkSunkenCache() {
   const cache = collectSunkenCache(state);
   if (!cache) return;
   state.audio.coin();
-  state.toast(`★ Sunken cache ${state.sunkenFound}/36! +${cache.coins}c — the drowned districts are charted ★`);
-  burst(cache.x, cache.y - 30, "#ffc845", 30, `+${cache.coins}c ★ ${state.sunkenFound}/36`, 36);
+  state.toast(cache.firstFind
+    ? `★ Sunken cache ${state.sunkenFound}/36! +${cache.payout}c — the drowned districts are charted ★`
+    : `★ Known cache re-looted +${cache.payout}c — counter stays ${state.sunkenFound}/36 ★`);
+  burst(cache.x, cache.y - 30, "#ffc845", 30, `+${cache.payout}c ★ ${state.sunkenFound}/36`, 36);
   saveGame(state);
 }
 

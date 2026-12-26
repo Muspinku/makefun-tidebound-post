@@ -325,8 +325,9 @@ function drawMapContents(ctx, state, box, detailed) {
       ctx.fillStyle = "rgba(255,246,223,0.95)";
       ctx.strokeStyle = "rgba(10,47,61,0.85)"; ctx.lineWidth = 3.6;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.strokeText(island.tag, centre.x, centre.y - 10);
-      ctx.fillText(island.tag, centre.x, centre.y - 10);
+      const tagY = island.id === 2 ? centre.y + 34 : centre.y - 10;
+      ctx.strokeText(island.tag, centre.x, tagY);
+      ctx.fillText(island.tag, centre.x, tagY);
     }
   }
   // Exposed caches are marked ONLY with the Current Chart fitted (or
@@ -431,7 +432,7 @@ function drawMapContents(ctx, state, box, detailed) {
   }
   if (detailed) {
     // district labels last, offset into open water inside each zone
-    const labelOffsets = [[-16, 28], [26, 34], [-86, -16]];
+    const labelOffsets = [[-16, 28], [72, -38], [-86, -16]]; // Bell Quarter NE: clear of Brinewick salt-pans tag
     SUNKEN_DISTRICTS.forEach((district, i) => {
       const c = project(district.x, district.y, box);
       drawLabelPlate(ctx, c.x + labelOffsets[i][0], c.y + labelOffsets[i][1],

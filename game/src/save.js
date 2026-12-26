@@ -11,7 +11,8 @@ export function saveGame(state) {
       bestDelivered: state.bestDelivered || 0,
       discovered: [...state.discovered],
       cacheCycles: state.caches ? state.caches.map((c) => c.collectedCycle) : [],
-      sunkenFound: state.sunkenFound || 0,
+      sunkenFound: Math.min(36, state.sunkenFound || 0),
+      sunkenEverFound: (state.sunkenCaches || []).filter((c) => c.everFound).map((c) => c.id),
       ruinChart: state.ruinChart || false,
       muted: state.audio.muted,
     }));

@@ -4,7 +4,10 @@
 // boat off-route; reef teeth drag an unlit hull that blunders into them.
 import { MODES, clamp, angleLerp, WORLD } from "./config.js";
 import { clampToWorld, reefAt } from "./world.js";
-import { terrainAllowed, terrainSpeedFactor, currentAt, windPush, maxSpeedFor } from "./vehicles.js";
+import {
+  terrainAllowed, terrainSpeedFactor, currentAt, windPush, maxSpeedFor,
+  escapeState, escapeMoveAllowed,
+} from "./vehicles.js";
 import { squallPush, lanternGlowRadius } from "./weather.js";
 
 // A reef only bites when nobody has seen it: inside the lit Storm
@@ -39,7 +42,12 @@ export function updatePlayer(state, input, dt) {
   const reef = p.mode === "boat" ? reefAt(p.x, p.y) : null;
   const reefDrag = reef && !reefRevealed(state, reef) ? 0.52 : 1;
   state.onReef = reefDrag < 1;
-  const maxSpeed = maxSpeedFor(p.mode, sprinting, p.stamina, state.upgrades) * terrainFactor * reefDrag;
+  // Phase flipped under the courier: escape wading / poling off, slow
+  // but never frozen in place while the window closes over the ruins.
+  const escape = escapeState(p.mode, p.x, p.y, state.tideTime, state.upgrades);
+  state.escapeLabel = escape ? escape.label : null;
+  const maxSpeed = maxSpeedFor(p.mode, sprinting, p.stamina, state.upgrades)
+    * terrainFactor * reefDrag * (escape ? escape.factor : 1);
 
   if (axis.active) {
     p.vx += axis.x * spec.accel * dt;
@@ -67,12 +75,17 @@ export function updatePlayer(state, input, dt) {
   }
 
   // Slide along shores instead of sticking: try full move, then each axis.
+  // A trapped courier (escape above) may always move out of the district
+  // or swim shoreward — the axis slide must never re-freeze the escape.
   const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
-  if (terrainAllowed(p.mode, nx, ny, state.tideTime, state.upgrades)) {
+  const moveOk = (tx, ty) => escape
+    ? escapeMoveAllowed(p.mode, p.x, p.y, tx, ty, state.tideTime, state.upgrades)
+    : terrainAllowed(p.mode, tx, ty, state.tideTime, state.upgrades);
+  if (moveOk(nx, ny)) {
     p.x = nx; p.y = ny;
-  } else if (terrainAllowed(p.mode, nx, p.y, state.tideTime, state.upgrades)) {
+  } else if (moveOk(nx, p.y)) {
     p.x = nx; p.vy *= 0.4;
-  } else if (terrainAllowed(p.mode, p.x, ny, state.tideTime, state.upgrades)) {
+  } else if (moveOk(p.x, ny)) {
     p.y = ny; p.vx *= 0.4;
   } else {
     p.vx *= 0.25; p.vy *= 0.25;

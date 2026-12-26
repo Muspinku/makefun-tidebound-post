@@ -60,7 +60,12 @@ sounded in code.
   ground on exposed streets. Each district holds 12 caches paying 24–48c
   into the upgrade economy; the first cache's chart scrap marks all three
   districts on the map. The tide now has three visible states — dry road,
-  drowned road, open seabed.
+  drowned road, open seabed. The countdown lives in the normal HUD tide
+  gauge (and clean-HUD chip), not just in headlines; if the sea returns
+  while you are in the ruins you swim-wade out slow instead of freezing,
+  and a grounded boat poles off the mud. The counter counts unique
+  caches and caps at 36/36 — later cycles re-loot a known cache for half
+  coins without inflating the counter.
 - **Buried tide caches** — a treasure chest beside every causeway, exposed
   only while the wash over its stretch of road is shallow. Read the gauge,
   take the drowning road on foot, dig before the sea takes it back; the
@@ -90,22 +95,22 @@ sounded in code.
 
 ## Screenshots
 
-Real renders of the game, staged via `?shot=cover|sail|village|map`
+Real renders of the game, staged via `?shot=cover|ruins|village|map`
 (which arranges genuine game state, then the normal renderer draws it):
 
-1. `screenshots/1-cover.jpg` — the causeway half-drowned under foam over
-   stone, courier wading knee-deep with his parcel pack, cart wheels in
-   the wash behind him, boat moored at the Gullrock shore, lighthouse
-   ahead, FOOT/CART/BOAT route pills along the bottom.
-2. `screenshots/2-sail.jpg` — the squall wall shoving the boat off the
-   red route (push arrows + bending drift trail), Storm Lantern lit
-   revealing reef teeth, windmill astern, lighthouse ahead.
+1. `screenshots/1-cover.jpg` — extreme low water: eight isles, dry
+   causeways and two drowned-city districts standing open on the seabed
+   in one frame, headline pricing the window before the sea returns.
+2. `screenshots/2-ruins.jpg` — inside the Sunken Bell Quarter on foot:
+   broken towers, gate and market columns around the courier, a sunken
+   cache paying out toward the chart that marks all three districts.
 3. `screenshots/3-village.jpg` — Posthaven filling the frame: quest
-   board with three priced parcels, upgrade price plates, the fitted
-   Big Sail moored in frame, a +28c delivery, and the before → after
-   boat ETA the sail bought.
-4. `screenshots/4-map.jpg` — the chart as a decision tool: foot-vs-boat
-   ETA comparison on the route, drowning forecasts on closing roads,
+   board with priced parcels, upgrade price plates, the fitted Big Sail
+   moored in frame, and the before → after boat ETA the sail bought,
+   with the 7/36 cache counter in the pill.
+4. `screenshots/4-map.jpg` — the chart as a decision tool: all three
+   drowned districts labelled with their 12 caches, foot-vs-boat ETA
+   comparison on the route, drowning forecasts on closing roads,
    chart-marked caches, landmark icons, terrain-toned isles.
 
 ## Structure
@@ -114,6 +119,7 @@ Real renders of the game, staged via `?shot=cover|sail|village|map`
 causeways / landmarks, DOM-free), `tide` (DOM-free), `quests` (48 parcels
 + route estimates, DOM-free), `economy` (DOM-free), `input`, `player`,
 `vehicles`, `npc`, `weather` (squall front), `buried-cache` (tide caches),
+`sunken-city` (drowned districts, 36 caches, unique-counter cap),
 `sprites`, `render`, `hud` (full panels + clean H mode), `minimap`,
 `audio`, `save`, `shots`, `main`. The DOM-free modules import cleanly in
 Node for simulation.
